@@ -76,7 +76,7 @@ function DialogContent({
         {...props}
       >
         {scrollable ? (
-          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto px-4 pt-4 pb-4 has-data-[slot=dialog-header]:pt-0 has-data-[slot=dialog-footer]:pb-0">
+          <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain scroll-pt-16 scroll-pb-16 px-4 pt-4 pb-4 has-data-[slot=dialog-header]:pt-0 has-data-[slot=dialog-footer]:pb-0">
             {children}
           </div>
         ) : (
@@ -93,7 +93,7 @@ function DialogContent({
               />
             }
           >
-            <XIcon />
+            <XIcon aria-hidden="true" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}

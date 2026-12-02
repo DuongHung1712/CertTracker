@@ -59,8 +59,8 @@ export const LEVEL_SCALE_GUIDE: Record<SkillLevel, LevelDescription> = {
   },
   3: {
     level: 3,
-    title: "Advanced",
-    badgeLabel: "L3 · Advanced",
+    title: "Proficient",
+    badgeLabel: "L3 · Proficient",
     percentageRange: "50-70%",
     officialLegend: "Average experience - can perform on own with minimal guidance (50-70%)",
     summary: "Independent practitioner and problem solver (50-70%).",
@@ -69,8 +69,8 @@ export const LEVEL_SCALE_GUIDE: Record<SkillLevel, LevelDescription> = {
   },
   4: {
     level: 4,
-    title: "Expert",
-    badgeLabel: "L4 · Expert",
+    title: "Advanced",
+    badgeLabel: "L4 · Advanced",
     percentageRange: "70-100%",
     officialLegend: "Advanced knowledge - extensive technical knowledge, go-to person, train others (70-100%)",
     summary: "Domain authority and cross-team mentor (70-100%).",
@@ -79,8 +79,8 @@ export const LEVEL_SCALE_GUIDE: Record<SkillLevel, LevelDescription> = {
   },
   5: {
     level: 5,
-    title: "Master",
-    badgeLabel: "L5 · DC Master",
+    title: "SME / Expert",
+    badgeLabel: "L5 · SME / Expert",
     percentageRange: "100%+",
     officialLegend: "SME / Expert - most experienced resource, extensive depth (100%+)",
     summary: "DC-recognized technical authority (100%+).",
@@ -88,6 +88,16 @@ export const LEVEL_SCALE_GUIDE: Record<SkillLevel, LevelDescription> = {
     requiresReview: true,
   },
 };
+
+const normalizedGuid = (message: string) =>
+  z
+    .string(message)
+    .trim()
+    .pipe(z.guid(message))
+    .transform((id) => id.toLowerCase());
+
+const skillIdSchema = normalizedGuid("Skill ID is required");
+const memberIdSchema = normalizedGuid("Member ID is required");
 
 const skillLevelSchema = z.preprocess(
   (value) => (value === "" || value === null ? Number.NaN : value),
@@ -99,18 +109,42 @@ const skillLevelSchema = z.preprocess(
 );
 
 export const quickRateSkillSchema = z.object({
-  skillId: z.guid("Skill ID is required"),
+  skillId: skillIdSchema,
   level: skillLevelSchema,
 });
 
 export type QuickRateSkillInput = z.infer<typeof quickRateSkillSchema>;
 
+const optionalEvidenceUrlSchema = z.preprocess(
+  (value) => {
+    if (typeof value !== "string") return value;
+    const trimmed = value.trim();
+    return trimmed === "" ? null : trimmed;
+  },
+  z
+    .string()
+    .max(2000, "Evidence URL cannot exceed 2000 characters")
+    .refine(
+      (url) => {
+        try {
+          const parsed = new URL(url);
+          return parsed.protocol === "http:" || parsed.protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      "Enter a valid http:// or https:// URL",
+    )
+    .nullish(),
+);
+
 export const updateSkillAssessmentSchema = z
   .object({
-    skillId: z.guid("Skill ID is required"),
+    skillId: skillIdSchema,
     newLevel: skillLevelSchema.optional(),
     currentLevel: skillLevelSchema.optional(),
     evidenceNote: z.string().trim().max(1000, "Notes cannot exceed 1000 characters").nullish(),
+    evidenceUrl: optionalEvidenceUrlSchema,
     yearsOfExperience: z.preprocess(
       (value) => (value === "" || value === null ? Number.NaN : value),
       z.coerce
@@ -131,7 +165,7 @@ export const updateSkillAssessmentSchema = z
 export type UpdateSkillAssessmentInput = z.infer<typeof updateSkillAssessmentSchema>;
 
 export const batchSkillAssessmentItemSchema = z.object({
-  skillId: z.guid("Skill ID is required"),
+  skillId: skillIdSchema,
   level: skillLevelSchema,
 });
 
@@ -148,16 +182,18 @@ export const batchSaveSkillAssessmentsSchema = z.object({
 
 export type BatchSaveSkillAssessmentsInput = z.infer<typeof batchSaveSkillAssessmentsSchema>;
 
-export const removeMemberSkillSchema = z.object({
-  skillId: z.guid("Skill ID is required"),
+export const skillIdInputSchema = z.object({
+  skillId: skillIdSchema,
 });
+
+export const removeMemberSkillSchema = skillIdInputSchema;
 
 export type RemoveMemberSkillInput = z.infer<typeof removeMemberSkillSchema>;
 
 export const reviewMemberSkillSchema = z
   .object({
-    memberId: z.guid("Member ID is required"),
-    skillId: z.guid("Skill ID is required"),
+    memberId: memberIdSchema,
+    skillId: skillIdSchema,
     decision: z.enum(["approve", "return"]),
     note: z.string().trim().max(1000, "Review note cannot exceed 1000 characters").optional(),
   })

@@ -37,6 +37,7 @@ export interface RecommendedCourse {
 
 export interface Skill {
   id: string;
+  memberSkillId?: string;
   code: string; // e.g. "SKL-CLD-01" or "DC34-001"
   name: string;
   category: SkillCategory;
@@ -47,6 +48,8 @@ export interface Skill {
   yearsOfExperience: number;
   lastEvaluatedAt: string;
   evidenceNote?: string;
+  evidenceUrl?: string;
+  evidenceFileUrl?: string;
   reviewNote?: string;
   reviewedByName?: string;
   reviewedAt?: string;
@@ -98,6 +101,8 @@ export interface PendingSkillReview {
   skillName: string;
   category: SkillCategory;
   evidenceNote: string | null;
+  evidenceUrl?: string | null;
+  evidenceFileUrl?: string | null;
   yearsOfExperience: number;
   lastEvaluatedAt: string;
 }

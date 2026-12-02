@@ -71,11 +71,34 @@ export function categoryLabel(category: SkillCategory): string {
   return SKILL_CATEGORIES.find((c) => c.id === category)?.label ?? category;
 }
 
+/** Trims and collapses internal whitespace for clean skill display text. */
+export function normalizeSkillText(value: string | null | undefined): string {
+  if (!value) return "";
+  return value.trim().replace(/\s+/g, " ");
+}
+
+/** Normalizes a skill search query (case-, diacritic-, and whitespace-insensitive). */
+export function normalizeSkillQuery(query: string): string {
+  return foldText(query);
+}
+
+/** Returns true when a skill matches a search query across name, code, description, and linked certificate. */
+export function matchesSkillQuery(skill: Skill, query: string): boolean {
+  const normalized = normalizeSkillQuery(query);
+  if (!normalized) return true;
+
+  const haystack = foldText(
+    `${skill.name} ${skill.code} ${skill.description} ${skill.certifiedProof?.certificateName ?? ""} ${skill.certifiedProof?.certificateCode ?? ""}`,
+  );
+  return haystack.includes(normalized);
+}
+
 /**
- * Calculates a summary of metrics for a set of skills.
+ * Calculates a summary of metrics for rated skills (Level 1–5; default Level 0 is excluded from averages/totals).
  */
 export function calculateSkillStats(skills: Skill[]): SkillStats {
-  const total = skills.length;
+  const rated = skills.filter((s) => s.currentLevel > 0);
+  const total = rated.length;
   if (total === 0) {
     return {
       totalSkills: 0,
@@ -96,7 +119,7 @@ export function calculateSkillStats(skills: Skill[]): SkillStats {
   let sumLevel = 0;
   let strong = 0;
 
-  for (const s of skills) {
+  for (const s of rated) {
     sumLevel += s.currentLevel;
     if (s.verification === "certified") certified++;
     else if (s.verification === "self_assessed") selfAssessed++;
@@ -128,7 +151,7 @@ export function filterSkills(
   skills: Skill[],
   filters: Pick<SkillFilterOptions, "category" | "verification" | "query">,
 ): Skill[] {
-  const query = foldText(filters.query);
+  const query = normalizeSkillQuery(filters.query);
 
   return skills.filter((skill) => {
     if (filters.category !== "all" && skill.category !== filters.category) {
@@ -139,34 +162,33 @@ export function filterSkills(
       return false;
     }
 
-    if (query) {
-      const haystack = foldText(
-        `${skill.name} ${skill.code} ${skill.description} ${skill.certifiedProof?.certificateName ?? ""} ${skill.certifiedProof?.certificateCode ?? ""}`,
-      );
-      if (!haystack.includes(query)) {
-        return false;
-      }
+    if (query && !matchesSkillQuery(skill, query)) {
+      return false;
     }
 
     return true;
   });
 }
 
+function compareSkillIdentity(a: Skill, b: Skill): number {
+  return a.name.localeCompare(b.name) || a.code.localeCompare(b.code) || a.id.localeCompare(b.id);
+}
+
 /**
- * Sorts skills based on sort option.
+ * Sorts skills deterministically based on sort option.
  */
 export function sortSkills(skills: Skill[], sortBy: SkillSortOption): Skill[] {
   const copy = [...skills];
 
   switch (sortBy) {
     case "level-desc":
-      return copy.sort((a, b) => b.currentLevel - a.currentLevel || a.name.localeCompare(b.name));
+      return copy.sort((a, b) => b.currentLevel - a.currentLevel || compareSkillIdentity(a, b));
     case "level-asc":
-      return copy.sort((a, b) => a.currentLevel - b.currentLevel || a.name.localeCompare(b.name));
+      return copy.sort((a, b) => a.currentLevel - b.currentLevel || compareSkillIdentity(a, b));
     case "name-asc":
-      return copy.sort((a, b) => a.name.localeCompare(b.name));
+      return copy.sort(compareSkillIdentity);
     case "recent":
-      return copy.sort((a, b) => b.lastEvaluatedAt.localeCompare(a.lastEvaluatedAt));
+      return copy.sort((a, b) => b.lastEvaluatedAt.localeCompare(a.lastEvaluatedAt) || compareSkillIdentity(a, b));
     default:
       return copy;
   }

@@ -4,12 +4,13 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/data/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/features/auth/queries";
+import { SkillMemberSwitcher } from "@/features/skills/components/skill-member-switcher";
 import { UnlinkedPendingReviews } from "@/features/skills/components/skill-review-dialog";
 import { SkillsRealtime } from "@/features/skills/components/skills-realtime";
 import { SkillsView } from "@/features/skills/components/skills-view";
-import { listPendingSkillReviews, loadSkillsWorkspace } from "@/features/skills/queries";
+import { listPendingSkillReviews, listSkillDirectoryMembers, loadSkillsWorkspace } from "@/features/skills/queries";
 
-const SKILLS_DESCRIPTION = "Rate each skill from 0 to 5 and back it up with certificates.";
+const SKILLS_DESCRIPTION = "Rate skills from 1 to 5 (0 is the default) and back them up with certificates, files, or links.";
 
 export default async function SkillsPage({
   searchParams,
@@ -27,17 +28,26 @@ export default async function SkillsPage({
     redirect("/skills");
   }
 
+  const isManagerOrAdmin = user.role === "admin" || user.role === "manager";
+
   if (!user.memberId && !requestedMemberId) {
-    if (user.role === "admin" || user.role === "manager") {
-      const pendingReviews = await listPendingSkillReviews(null);
+    if (isManagerOrAdmin) {
+      const [pendingReviews, directoryMembers] = await Promise.all([
+        listPendingSkillReviews(null),
+        listSkillDirectoryMembers(),
+      ]);
       return (
         <div className="flex min-w-0 flex-col gap-6">
-          <PageHeader title="My skills" description={SKILLS_DESCRIPTION} />
+          <PageHeader
+            title="Skill reviews"
+            description="Review Level 5 requests or inspect any team member's skill profile."
+            actions={<SkillMemberSwitcher members={directoryMembers} />}
+          />
           <SkillsRealtime />
           <UnlinkedPendingReviews initialReviews={pendingReviews} />
           <EmptyState
             title="Choose a member in Members to view their skills"
-            description="Your account is not linked to a member profile yet. Open Members to inspect or review a team member."
+            description="Your account is not linked to a member profile yet. Pick a member above or open Members to inspect or review a team member."
             action={
               <Link href="/members" className={buttonVariants({ size: "sm" })}>
                 Open Members
@@ -59,10 +69,13 @@ export default async function SkillsPage({
     );
   }
 
-  const workspace = await loadSkillsWorkspace({
-    viewer: { role: user.role, memberId: user.memberId },
-    targetMemberId: requestedMemberId || null,
-  });
+  const [workspace, directoryMembers] = await Promise.all([
+    loadSkillsWorkspace({
+      viewer: { role: user.role, memberId: user.memberId },
+      targetMemberId: requestedMemberId || null,
+    }),
+    isManagerOrAdmin ? listSkillDirectoryMembers() : Promise.resolve([]),
+  ]);
 
   if (workspace.status === "not_found") {
     const backHref = user.role === "member" ? "/dashboard" : "/members";
@@ -94,7 +107,12 @@ export default async function SkillsPage({
         }
       />
       <SkillsRealtime />
-      <SkillsView workspace={workspace} viewerHasMemberProfile={Boolean(user.memberId)} />
+      <SkillsView
+        workspace={workspace}
+        viewerHasMemberProfile={Boolean(user.memberId)}
+        viewerMemberId={user.memberId}
+        directoryMembers={directoryMembers}
+      />
     </div>
   );
 }

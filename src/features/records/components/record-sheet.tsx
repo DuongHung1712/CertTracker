@@ -767,7 +767,7 @@ export function RecordSheet({
         </SheetHeader>
         <form
           noValidate
-          className="flex flex-1 flex-col gap-4 overflow-y-auto px-4"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain scroll-pb-20 px-4"
           onSubmit={form.handleSubmit(onSubmit, focusFirstError)}
         >
           {editing?.approval === "returned" && (

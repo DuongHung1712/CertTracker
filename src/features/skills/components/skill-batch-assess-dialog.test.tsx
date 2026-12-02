@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SKILL_FIXTURES } from "../__fixtures__/skills";
@@ -37,7 +37,7 @@ describe("SkillBatchAssessDialog", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Update skill rate" })).toBeDefined();
+    expect(screen.getByRole("heading", { name: "Rate skills" })).toBeDefined();
     expect(screen.getByText(/^\d+ of \d+ rated$/)).toBeDefined();
     expect((screen.getByRole("button", { name: "Reset" }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Save ratings" }) as HTMLButtonElement).disabled).toBe(true);
@@ -146,6 +146,10 @@ describe("SkillBatchAssessDialog", () => {
     expect(resetBtn.disabled).toBe(false);
 
     await user.click(resetBtn);
+    const confirmDialog = screen.getByRole("alertdialog");
+    expect(within(confirmDialog).getByText("Reset unsaved ratings?")).toBeDefined();
+    await user.click(within(confirmDialog).getByRole("button", { name: "Reset" }));
+
     expect(resetBtn.disabled).toBe(true);
     expect(toast.success).toHaveBeenCalledWith("Ratings reset");
   });
@@ -171,15 +175,15 @@ describe("SkillBatchAssessDialog", () => {
     expect(handleOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("shows a saved Level 0 skill as rated, not 'Not rated'", () => {
+  it("shows a saved Level 0 skill with its status instead of 'Not rated'", () => {
     const savedAtZero = [{ ...BACKEND_SKILLS[0], currentLevel: 0 as const, verification: "self_assessed" as const, isSaved: true }];
     render(<SkillBatchAssessDialog open={true} onOpenChange={vi.fn()} skills={savedAtZero} onSave={vi.fn()} />);
 
-    expect(screen.getByText("1 of 1 rated")).toBeDefined();
+    expect(screen.getByText("0 of 1 rated")).toBeDefined();
     expect(screen.queryByText("Not rated")).toBeNull();
   });
 
-  it("filters skills when typing in search input and shows clean empty state", () => {
+  it("filters skills by name, code, and normalized whitespace, and shows clean empty state", () => {
     render(
       <SkillBatchAssessDialog
         open={true}
@@ -190,11 +194,170 @@ describe("SkillBatchAssessDialog", () => {
     );
 
     const searchInput = screen.getByRole("searchbox", { name: "Search all skills" });
-    fireEvent.change(searchInput, { target: { value: "FastAPI" } });
+
+    // Matches with extra leading/trailing/internal spaces and mixed case
+    fireEvent.change(searchInput, { target: { value: "   fastapi   &   asyncio  " } });
     expect(screen.getByText("Python (FastAPI & AsyncIO)")).toBeDefined();
     expect(screen.queryByText("Distributed Systems & Resilient Messaging")).toBeNull();
 
-    fireEvent.change(searchInput, { target: { value: "NonExistentSkillXYZ" } });
-    expect(screen.getByText(/No skills match/i)).toBeDefined();
+    // Matches across domains by skill code (case-insensitive)
+    fireEvent.change(searchInput, { target: { value: "  skl-tst-01  " } });
+    expect(screen.getByText("Kubernetes & Container Orchestration")).toBeDefined();
+    expect(screen.queryByText("Python (FastAPI & AsyncIO)")).toBeNull();
+
+    // Clean trimmed empty state
+    fireEvent.change(searchInput, { target: { value: "  NonExistentSkillXYZ  " } });
+    expect(screen.getByText(/No skills match “NonExistentSkillXYZ”\./)).toBeDefined();
   }, 15_000);
+
+  it("uses a single scroll container and resets scrollTop on category switch or search", async () => {
+    const user = userEvent.setup();
+    render(
+      <SkillBatchAssessDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        skills={SKILL_FIXTURES}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const tableContainer = document.querySelector<HTMLElement>('[data-slot="table-container"]');
+    expect(tableContainer?.className).toContain("overflow-visible");
+
+    const scrollContainer = tableContainer?.parentElement;
+    expect(scrollContainer?.className).toContain("overscroll-contain");
+    expect(scrollContainer).not.toBeNull();
+
+    // Simulate scrolling down then switching tabs
+    scrollContainer!.scrollTop = 240;
+    await user.click(screen.getByRole("tab", { name: /Frontend & Web/i }));
+    expect(scrollContainer!.scrollTop).toBe(0);
+
+    // Simulate scrolling down then searching
+    scrollContainer!.scrollTop = 180;
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search all skills" }), { target: { value: "Kafka" } });
+    expect(scrollContainer!.scrollTop).toBe(0);
+  });
+
+  it("defaults unrated skills to Level 0 (muted pill), allows downgrading 1–5 to 0, and keeps header and tab counts in sync", async () => {
+    const user = userEvent.setup();
+    const handleSave = vi.fn().mockResolvedValue(true);
+    const twoSkills = [
+      { ...BACKEND_SKILLS[0], currentLevel: 3 as const, verification: "self_assessed" as const, isSaved: true },
+      { ...BACKEND_SKILLS[1], currentLevel: 0 as const, verification: "self_assessed" as const, isSaved: false },
+    ];
+
+    render(
+      <SkillBatchAssessDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        skills={twoSkills}
+        onSave={handleSave}
+      />,
+    );
+
+    // Header and Backend tab both count skills rated 1–5 (1/2)
+    expect(screen.getByText("1 of 2 rated")).toBeDefined();
+    expect(screen.getByRole("tab", { name: /Backend & Systems 1\/2/i })).toBeDefined();
+
+    // Unrated row (second radiogroup) defaults to Level 0 checked with muted styling (not bg-primary)
+    const groups = screen.getAllByRole("radiogroup");
+    const unratedRadios = within(groups[1]).getAllByRole("radio");
+    expect(unratedRadios[0].getAttribute("aria-checked")).toBe("true");
+    expect(unratedRadios[0].className).toContain("bg-muted");
+    expect(unratedRadios[0].className).not.toContain("bg-primary");
+
+    // Rated row (first radiogroup) has Level 3 checked with primary styling
+    const ratedRadios = within(groups[0]).getAllByRole("radio");
+    expect(ratedRadios[3].getAttribute("aria-checked")).toBe("true");
+    expect(ratedRadios[3].className).toContain("bg-primary");
+
+    // Downgrading the Level 3 skill to 0 updates both header and tab count to 0/2 and saves cleanly
+    await user.click(ratedRadios[0]);
+    expect(screen.getByText("0 of 2 rated")).toBeDefined();
+    expect(screen.getByRole("tab", { name: /Backend & Systems 0\/2/i })).toBeDefined();
+    expect(screen.getByText("Edited")).toBeDefined();
+
+    await user.click(screen.getByRole("button", { name: "Save ratings" }));
+    await waitFor(() => expect(handleSave).toHaveBeenCalledTimes(1));
+    expect(handleSave.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ id: twoSkills[0].id, currentLevel: 0, isSaved: true }),
+    ]);
+  });
+
+  it("supports All/Unrated/Changed filter chips, cross-domain Changed review, Next domain button, and Level 5 / downgrade notices", async () => {
+    const user = userEvent.setup();
+    const certifiedBackend = {
+      ...BACKEND_SKILLS[0],
+      currentLevel: 5 as const,
+      verification: "certified" as const,
+      certifiedProof: undefined,
+      isSaved: true,
+    };
+    const unratedBackend = {
+      ...BACKEND_SKILLS[1],
+      currentLevel: 0 as const,
+      verification: "self_assessed" as const,
+      isSaved: false,
+    };
+    const frontendSkill = {
+      ...SKILL_FIXTURES.find((s) => s.category === "frontend")!,
+      currentLevel: 0 as const,
+      verification: "self_assessed" as const,
+      isSaved: false,
+    };
+
+    render(
+      <SkillBatchAssessDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        skills={[certifiedBackend, unratedBackend, frontendSkill]}
+        onSave={vi.fn()}
+      />,
+    );
+
+    // Downgrade certified Level 5 -> Level 3 shows "Reverts to self-rated"
+    const firstGroup = screen.getAllByRole("radiogroup")[0];
+    await user.click(within(firstGroup).getByRole("radio", { name: /^Level 3/i }));
+    expect(screen.getByText("Reverts to self-rated")).toBeDefined();
+
+    // Unrated chip filters to only the unrated backend skill
+    await user.click(screen.getByRole("button", { name: "Unrated" }));
+    expect(screen.queryByText(certifiedBackend.name)).toBeNull();
+    expect(screen.getByText(unratedBackend.name)).toBeDefined();
+
+    // Advance via "Next:" button to next domain and switch back to All
+    await user.click(screen.getByRole("button", { name: "All" }));
+    await user.click(screen.getByRole("button", { name: /^Next:/i }));
+    expect(screen.getByText(frontendSkill.name)).toBeDefined();
+
+    // Rate frontend skill to Level 5 -> footer shows manager review notice
+    const frontendGroup = screen.getByRole("radiogroup");
+    await user.click(within(frontendGroup).getByRole("radio", { name: /^Level 5/i }));
+    expect(screen.getByText("1 Level 5 rating will be sent for manager review.")).toBeDefined();
+
+    // Changed (2) chip shows both changed skills across domains with domain labels
+    await user.click(screen.getByRole("button", { name: "Changed (2)" }));
+    expect(screen.getByText(certifiedBackend.name)).toBeDefined();
+    expect(screen.getByText(frontendSkill.name)).toBeDefined();
+    expect(screen.getByText("Backend & Systems")).toBeDefined();
+    expect(screen.getByText("Frontend & Web")).toBeDefined();
+  });
+
+  it("toggles inline description expansion when clicking a skill cell", async () => {
+    const user = userEvent.setup();
+    render(
+      <SkillBatchAssessDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        skills={[RATED_FIRST_TWO[0]]}
+        onSave={vi.fn()}
+      />,
+    );
+
+    const toggleBtn = screen.getByRole("button", { name: new RegExp(RATED_FIRST_TWO[0].name) });
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
+    await user.click(toggleBtn);
+    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+  });
 });

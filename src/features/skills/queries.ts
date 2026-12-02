@@ -4,7 +4,7 @@ import type { CurrentUser } from "@/features/auth/queries";
 import { formatYoe } from "@/features/career/format";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
-import { resolveSkillVerification, toVerificationStatus } from "./metrics";
+import { normalizeSkillText, resolveSkillVerification, toVerificationStatus } from "./metrics";
 import type {
   CertifiedProof,
   MemberSkillSummary,
@@ -14,7 +14,6 @@ import type {
   SkillCategory,
   SkillLevel,
   SkillsWorkspaceData,
-  VerificationStatus,
 } from "./types";
 
 const VALID_EXPIRY_STATUSES = ["Active", "Expiring in 60d", "Expiring Soon", "No Expiry"] as const;
@@ -237,7 +236,7 @@ export async function loadSkillsWorkspace({
       supabase
         .from("member_skills")
         .select(
-          "id, skill_id, current_level, years_of_experience, verification_status, evidence_note, last_evaluated_at, reviewed_by, reviewed_at, review_note, reviewer:members!member_skills_reviewed_by_fkey(full_name)",
+          "id, skill_id, current_level, years_of_experience, verification_status, evidence_note, evidence_url, evidence_path, last_evaluated_at, reviewed_by, reviewed_at, review_note, reviewer:members!member_skills_reviewed_by_fkey(full_name)",
         )
         .eq("member_id", targetId)
         .order("id")
@@ -267,25 +266,34 @@ export async function loadSkillsWorkspace({
   const memberSkillBySkillId = new Map(memberSkillRows.map((row) => [row.skill_id, row]));
   const proofBySkillId = deriveCertifiedProofs(validRecords, certLinkRows as SkillCertLinkRow[]);
 
-  const catalogSkills: Skill[] = skillsRows.map((row) => {
+  const seenSkillIds = new Set<string>();
+  const catalogSkills: Skill[] = skillsRows.flatMap<Skill>((row) => {
+    if (seenSkillIds.has(row.id)) return [];
+    seenSkillIds.add(row.id);
+
     const category = domainSlugById.get(row.domain_id) ?? "backend";
     const saved = memberSkillBySkillId.get(row.id);
     const certifiedProof = proofBySkillId.get(row.id);
+    const code = normalizeSkillText(row.code);
+    const name = normalizeSkillText(row.name);
+    const description = normalizeSkillText(row.description);
 
     if (!saved) {
-      return {
-        id: row.id,
-        code: row.code,
-        name: row.name,
-        category,
-        description: row.description,
-        currentLevel: 0,
-        verification: "self_assessed",
-        certifiedProof,
-        yearsOfExperience: 0,
-        lastEvaluatedAt: "",
-        isSaved: false,
-      };
+      return [
+        {
+          id: row.id,
+          code,
+          name,
+          category,
+          description,
+          currentLevel: 0,
+          verification: "self_assessed",
+          certifiedProof,
+          yearsOfExperience: 0,
+          lastEvaluatedAt: "",
+          isSaved: false,
+        },
+      ];
     }
 
     const currentLevel = clampSkillLevel(saved.current_level);
@@ -294,24 +302,33 @@ export async function loadSkillsWorkspace({
       dbStatus: toVerificationStatus(saved.verification_status),
       hasCertifiedProof: certifiedProof !== undefined,
     });
+    const evidenceNote = saved.evidence_note?.trim() || undefined;
+    const evidenceUrl = saved.evidence_url?.trim() || undefined;
+    const evidenceFileUrl = saved.evidence_path ? `/api/skills/${saved.id}/evidence` : undefined;
+    const reviewNote = saved.review_note?.trim() || undefined;
 
-    return {
-      id: row.id,
-      code: row.code,
-      name: row.name,
-      category,
-      description: row.description,
-      currentLevel,
-      verification,
-      certifiedProof,
-      yearsOfExperience: Number(saved.years_of_experience ?? 0),
-      lastEvaluatedAt: saved.last_evaluated_at,
-      evidenceNote: saved.evidence_note ?? undefined,
-      reviewNote: saved.review_note ?? undefined,
-      reviewedByName: saved.reviewer?.full_name ?? undefined,
-      reviewedAt: saved.reviewed_at ?? undefined,
-      isSaved: true,
-    };
+    return [
+      {
+        id: row.id,
+        memberSkillId: saved.id,
+        code,
+        name,
+        category,
+        description,
+        currentLevel,
+        verification,
+        certifiedProof,
+        yearsOfExperience: Number(saved.years_of_experience ?? 0),
+        lastEvaluatedAt: saved.last_evaluated_at,
+        evidenceNote,
+        evidenceUrl,
+        evidenceFileUrl,
+        reviewNote,
+        reviewedByName: saved.reviewer?.full_name ?? undefined,
+        reviewedAt: saved.reviewed_at ?? undefined,
+        isSaved: true,
+      },
+    ];
   });
 
   const profileSkills = catalogSkills.filter((skill) => skill.isSaved);
@@ -330,10 +347,43 @@ export async function loadSkillsWorkspace({
     profileSkills,
     catalogSkills,
     canEdit: isOwnProfile,
-    canReview: viewer.role === "admin" || (viewer.role === "manager" && !isOwnProfile),
+    canReview: (viewer.role === "admin" || viewer.role === "manager") && !isOwnProfile,
     isOwnProfile,
     pendingReviews,
   };
+}
+
+/**
+ * Lists active members visible to the signed-in Admin or Manager under caller RLS
+ * so they can switch between member skill profiles directly from `/skills`.
+ */
+export async function listSkillDirectoryMembers(): Promise<
+  Array<{ id: string; code: string; fullName: string; teamName: string | null }>
+> {
+  const supabase = await createClient();
+  const rows = await fetchAllRows((from, to) =>
+    supabase
+      .from("members")
+      .select("id, code, full_name, teams(name)")
+      .eq("is_active", true)
+      .order("full_name")
+      .order("id")
+      .range(from, to),
+  );
+
+  const seenIds = new Set<string>();
+  return rows.flatMap((row) => {
+    if (seenIds.has(row.id)) return [];
+    seenIds.add(row.id);
+    return [
+      {
+        id: row.id,
+        code: row.code,
+        fullName: row.full_name,
+        teamName: row.teams?.name ?? null,
+      },
+    ];
+  });
 }
 
 /**
@@ -350,7 +400,7 @@ export async function listPendingSkillReviews(
     let query = supabase
       .from("member_skills")
       .select(
-        "id, member_id, skill_id, years_of_experience, evidence_note, last_evaluated_at, member:members!member_skills_member_id_fkey(id, code, full_name, teams(name)), skill:skills!member_skills_skill_id_fkey(id, code, name, skill_domains(slug))",
+        "id, member_id, skill_id, years_of_experience, evidence_note, evidence_url, evidence_path, last_evaluated_at, member:members!member_skills_member_id_fkey(id, code, full_name, teams(name)), skill:skills!member_skills_skill_id_fkey(id, code, name, skill_domains(slug))",
       )
       .eq("verification_status", "pending_review")
       .eq("current_level", 5);
@@ -362,26 +412,29 @@ export async function listPendingSkillReviews(
     return query.order("last_evaluated_at", { ascending: true }).order("id").range(from, to);
   });
 
-  return rows.flatMap((row) =>
-    row.member && row.skill
-      ? [
-          {
-            id: row.id,
-            memberId: row.member_id,
-            memberCode: row.member.code,
-            memberName: row.member.full_name,
-            teamName: row.member.teams?.name ?? null,
-            skillId: row.skill_id,
-            skillCode: row.skill.code,
-            skillName: row.skill.name,
-            category: toSkillCategory(row.skill.skill_domains?.slug),
-            evidenceNote: row.evidence_note ?? null,
-            yearsOfExperience: Number(row.years_of_experience ?? 0),
-            lastEvaluatedAt: row.last_evaluated_at,
-          },
-        ]
-      : [],
-  );
+  const seenReviewIds = new Set<string>();
+  return rows.flatMap((row) => {
+    if (!row.member || !row.skill || seenReviewIds.has(row.id)) return [];
+    seenReviewIds.add(row.id);
+    return [
+      {
+        id: row.id,
+        memberId: row.member_id,
+        memberCode: row.member.code,
+        memberName: row.member.full_name,
+        teamName: row.member.teams?.name ?? null,
+        skillId: row.skill_id,
+        skillCode: normalizeSkillText(row.skill.code),
+        skillName: normalizeSkillText(row.skill.name),
+        category: toSkillCategory(row.skill.skill_domains?.slug),
+        evidenceNote: row.evidence_note?.trim() || null,
+        evidenceUrl: row.evidence_url?.trim() || null,
+        evidenceFileUrl: row.evidence_path ? `/api/skills/${row.id}/evidence` : null,
+        yearsOfExperience: Number(row.years_of_experience ?? 0),
+        lastEvaluatedAt: row.last_evaluated_at,
+      },
+    ];
+  });
 }
 
 /**
@@ -465,6 +518,7 @@ export async function loadMemberSkillSummary(memberId: string): Promise<MemberSk
     certLinks = rows as SkillCertLinkRow[];
   }
 
+  const uniqueMemberSkills = [...new Map(memberSkillRows.map((row) => [row.skill_id, row])).values()];
   const proofBySkillId = deriveCertifiedProofs(validRecords, certLinks);
 
   let certifiedCount = 0;
@@ -472,7 +526,7 @@ export async function loadMemberSkillSummary(memberId: string): Promise<MemberSk
   let returnedCount = 0;
   let sumLevel = 0;
 
-  for (const row of memberSkillRows) {
+  for (const row of uniqueMemberSkills) {
     const currentLevel = clampSkillLevel(row.current_level);
     sumLevel += currentLevel;
     const verification = resolveSkillVerification({
@@ -486,7 +540,7 @@ export async function loadMemberSkillSummary(memberId: string): Promise<MemberSk
     else if (verification === "returned") returnedCount++;
   }
 
-  const totalSkills = memberSkillRows.length;
+  const totalSkills = uniqueMemberSkills.length;
   return {
     totalSkills,
     certifiedCount,

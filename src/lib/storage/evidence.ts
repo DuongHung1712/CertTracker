@@ -1,3 +1,5 @@
+/** Longest signature we check (WebP needs bytes 0–11). */
+export const EVIDENCE_SNIFF_BYTES = 16;
 export const MAX_EVIDENCE_BYTES = 4 * 1024 * 1024;
 export const EVIDENCE_TOO_LARGE_MESSAGE = "That file is larger than 4 MB. Compress it or choose a smaller file, then try again.";
 export const EVIDENCE_EMPTY_MESSAGE = "That file is empty. Choose another file.";

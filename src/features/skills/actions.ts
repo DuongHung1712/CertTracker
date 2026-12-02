@@ -6,9 +6,20 @@ import { assertAffected } from "@/lib/assert-affected";
 import { todayVn } from "@/lib/dates";
 import { mapPostgresError } from "@/lib/postgres-error";
 import { err, ok, type Result } from "@/lib/result";
+import {
+  EVIDENCE_EMPTY_MESSAGE,
+  EVIDENCE_TOO_LARGE_MESSAGE,
+  EVIDENCE_WRONG_TYPE_MESSAGE,
+  EVIDENCE_SNIFF_BYTES,
+  MAX_EVIDENCE_BYTES,
+  evidencePath,
+  sniffEvidenceType,
+} from "@/lib/storage/evidence";
+import { createSupabaseStorage } from "@/lib/storage/supabase-storage";
 import { createClient } from "@/lib/supabase/server";
 import {
   batchSaveSkillAssessmentsSchema,
+  skillIdInputSchema,
   quickRateSkillSchema,
   removeMemberSkillSchema,
   reviewMemberSkillSchema,
@@ -55,7 +66,7 @@ async function writeOwnSkillRating({
   memberId: string;
   skillId: string;
   level: SkillLevel;
-  extra?: { yearsOfExperience: number; evidenceNote: string | null };
+  extra?: { yearsOfExperience: number; evidenceNote: string | null; evidenceUrl?: string | null };
 }): Promise<Result<{ id: string; verificationStatus: VerificationStatus }>> {
   const supabase = await createClient();
   const { data: existing, error: readError } = await supabase
@@ -74,6 +85,8 @@ async function writeOwnSkillRating({
     const nextStatus: VerificationStatus =
       level === 5 ? (keepEndorsed ? "certified" : "pending_review") : "self_assessed";
 
+    // Omit review_note/reviewed_by/reviewed_at: BEFORE UPDATE trigger member_skills_review_columns()
+    // rejects self-edits to those columns (42501) and clears them automatically on level change or returned re-save.
     const { data: rows, error } = await supabase
       .from("member_skills")
       .update({
@@ -85,6 +98,7 @@ async function writeOwnSkillRating({
           ? {
               years_of_experience: extra.yearsOfExperience,
               evidence_note: extra.evidenceNote,
+              ...(extra.evidenceUrl !== undefined ? { evidence_url: extra.evidenceUrl } : {}),
             }
           : {}),
       })
@@ -113,6 +127,7 @@ async function writeOwnSkillRating({
         current_level: level,
         years_of_experience: extra ? extra.yearsOfExperience : 0,
         evidence_note: extra ? extra.evidenceNote : null,
+        ...(extra?.evidenceUrl !== undefined ? { evidence_url: extra.evidenceUrl } : {}),
         verification_status: nextStatus,
         manager_endorsement_requested: level === 5,
         last_evaluated_at: today,
@@ -150,7 +165,7 @@ export async function quickRateSkill(
 }
 
 /**
- * Saves full skill assessment details (level, years of experience, and optional evidence note).
+ * Saves full skill assessment details (level, years of experience, optional evidence note and evidence link).
  */
 export async function saveSkillAssessment(
   input: UpdateSkillAssessmentInput,
@@ -165,13 +180,107 @@ export async function saveSkillAssessment(
   const roundedYoe = Math.round(parsed.data.yearsOfExperience * 10) / 10;
   const evidenceNote =
     parsed.data.evidenceNote && parsed.data.evidenceNote.length > 0 ? parsed.data.evidenceNote : null;
+  const evidenceUrl =
+    parsed.data.evidenceUrl !== undefined
+      ? parsed.data.evidenceUrl && parsed.data.evidenceUrl.length > 0
+        ? parsed.data.evidenceUrl
+        : null
+      : undefined;
 
   return writeOwnSkillRating({
     memberId: auth.memberId,
     skillId: parsed.data.skillId,
     level,
-    extra: { yearsOfExperience: roundedYoe, evidenceNote },
+    extra: { yearsOfExperience: roundedYoe, evidenceNote, evidenceUrl },
   });
+}
+
+/**
+ * Uploads or replaces an evidence file (PDF/JPG/PNG/WebP, max 4 MB) on the member's own saved skill.
+ */
+export async function uploadSkillEvidence(
+  formData: FormData,
+): Promise<Result<{ evidenceFileUrl: string }>> {
+  const parsed = skillIdInputSchema.safeParse({ skillId: formData.get("skillId") });
+  const file = formData.get("file");
+  if (!parsed.success) return err("Invalid data");
+  if (!(file instanceof File)) return err("Choose a file to upload.");
+  if (file.size === 0) return err(EVIDENCE_EMPTY_MESSAGE);
+  if (file.size > MAX_EVIDENCE_BYTES) return err(EVIDENCE_TOO_LARGE_MESSAGE);
+  const mime = sniffEvidenceType(new Uint8Array(await file.slice(0, EVIDENCE_SNIFF_BYTES).arrayBuffer()));
+  if (!mime) return err(EVIDENCE_WRONG_TYPE_MESSAGE);
+
+  const auth = await requireLinkedMember();
+  if (!auth.ok) return err(auth.error);
+
+  const supabase = await createClient();
+  const { data: existing, error: readError } = await supabase
+    .from("member_skills")
+    .select("id, member_id, evidence_path")
+    .eq("member_id", auth.memberId)
+    .eq("skill_id", parsed.data.skillId)
+    .maybeSingle();
+  if (readError) return err(mapPostgresError(readError, SKILL_ERROR_MESSAGES));
+  if (!existing) return err("Save the skill rating first before uploading evidence.");
+
+  const storage = createSupabaseStorage(supabase);
+  const path = evidencePath(existing.member_id, `skills/${existing.id}`, mime, Date.now());
+  try {
+    await storage.upload(path, file, mime);
+  } catch {
+    return err("The file could not be uploaded. Check your connection and try again.");
+  }
+
+  const { data: rows, error } = await supabase
+    .from("member_skills")
+    .update({ evidence_path: path })
+    .eq("id", existing.id)
+    .select("id");
+  const guard = error ? err(mapPostgresError(error, SKILL_ERROR_MESSAGES)) : assertAffected(rows);
+  if (guard && !guard.ok) {
+    await storage.delete(path).catch(() => undefined);
+    return err(guard.error);
+  }
+
+  if (existing.evidence_path) {
+    await storage.delete(existing.evidence_path).catch(() => undefined);
+  }
+  revalidateSkillsPages();
+  return ok({ evidenceFileUrl: `/api/skills/${existing.id}/evidence` });
+}
+
+/**
+ * Removes the uploaded evidence file from the signed-in member's skill.
+ */
+export async function removeSkillEvidence(input: RemoveMemberSkillInput): Promise<Result<null>> {
+  const parsed = removeMemberSkillSchema.safeParse(input);
+  if (!parsed.success) return err(parsed.error.issues[0]?.message ?? "Invalid data");
+
+  const auth = await requireLinkedMember();
+  if (!auth.ok) return err(auth.error);
+
+  const supabase = await createClient();
+  const { data: existing, error: readError } = await supabase
+    .from("member_skills")
+    .select("id, evidence_path")
+    .eq("member_id", auth.memberId)
+    .eq("skill_id", parsed.data.skillId)
+    .maybeSingle();
+  if (readError) return err(mapPostgresError(readError, SKILL_ERROR_MESSAGES));
+  if (!existing || !existing.evidence_path) return ok(null);
+
+  const { data: rows, error } = await supabase
+    .from("member_skills")
+    .update({ evidence_path: null })
+    .eq("id", existing.id)
+    .select("id");
+  if (error) return err(mapPostgresError(error, SKILL_ERROR_MESSAGES));
+  const guard = assertAffected(rows);
+  if (guard) return guard;
+
+  await createSupabaseStorage(supabase).delete(existing.evidence_path).catch(() => undefined);
+  revalidateSkillsPages();
+  return ok(null);
 }
 
 /**
@@ -264,12 +373,16 @@ export async function removeMemberSkill(input: RemoveMemberSkillInput): Promise<
     .delete()
     .eq("member_id", auth.memberId)
     .eq("skill_id", parsed.data.skillId)
-    .select("id");
+    .select("id, evidence_path");
 
   if (error) return err(mapPostgresError(error, SKILL_ERROR_MESSAGES));
   const guard = assertAffected(rows);
   if (guard) return guard;
 
+  const oldPath = rows?.[0]?.evidence_path;
+  if (oldPath) {
+    await createSupabaseStorage(supabase).delete(oldPath).catch(() => undefined);
+  }
   revalidateSkillsPages();
   return ok(null);
 }

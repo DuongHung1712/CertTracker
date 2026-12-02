@@ -42,7 +42,7 @@ export function FormSheet({
         <SheetHeader>
           <SheetTitle className="text-section-title">{title}</SheetTitle>
         </SheetHeader>
-        <form noValidate className="flex flex-1 flex-col gap-4 overflow-y-auto px-4" onSubmit={onSubmit}>
+        <form noValidate className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain scroll-pb-20 px-4" onSubmit={onSubmit}>
           {children}
           {rootError && (
             <p role="alert" className="text-caption text-destructive">

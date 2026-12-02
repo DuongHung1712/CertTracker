@@ -36,6 +36,7 @@ export function SkillReviewDialog({
   const [note, setNote] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [prevTarget, setPrevTarget] = React.useState(target);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
   if (target !== prevTarget) {
     setPrevTarget(target);
@@ -53,6 +54,7 @@ export function SkillReviewDialog({
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Write what the member should fix.");
+      textareaRef.current?.focus();
       return;
     }
 
@@ -80,6 +82,7 @@ export function SkillReviewDialog({
           <RequiredMark />
         </FieldLabel>
         <Textarea
+          ref={textareaRef}
           id="skill-return-note"
           value={note}
           maxLength={1000}
