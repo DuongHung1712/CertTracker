@@ -7,8 +7,10 @@ import {
   batchSaveSkillAssessments,
   quickRateSkill,
   removeMemberSkill,
+  removeSkillEvidence,
   reviewMemberSkill,
   saveSkillAssessment,
+  uploadSkillEvidence,
 } from "../actions";
 import { calculateSkillStats, filterSkills, getCategoryCounts, rateSkill, sortSkills } from "../metrics";
 import { LEVEL_SCALE_GUIDE, SKILL_CATEGORIES } from "../schema";
@@ -30,6 +32,7 @@ import { SkillReviewDialog, type SkillReviewTarget } from "./skill-review-dialog
 import { SKILL_STATUS_LABEL } from "./skill-status";
 import { SkillsHeader } from "./skills-header";
 import { SkillTable } from "./skill-table";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/data/empty-state";
 import { FilterBar } from "@/components/data/filter-bar";
 import { OptionSelect, type SelectOption } from "@/components/option-select";
@@ -60,6 +63,7 @@ const VIEW_MODES = [
 ] as const;
 
 const SAVE_CONNECTION_ERROR = "Could not save. Check your connection and try again.";
+const BATCH_SAVE_CHUNK_SIZE = 150;
 
 function levelToast(skill: Skill, level: SkillLevel) {
   toast.success(
@@ -72,9 +76,16 @@ function levelToast(skill: Skill, level: SkillLevel) {
 export interface SkillsViewProps {
   workspace: Extract<SkillsWorkspaceData, { status: "ok" }>;
   viewerHasMemberProfile?: boolean;
+  viewerMemberId?: string | null;
+  directoryMembers?: Array<{ id: string; code: string; fullName: string; teamName: string | null }>;
 }
 
-export function SkillsView({ workspace, viewerHasMemberProfile = false }: SkillsViewProps) {
+export function SkillsView({
+  workspace,
+  viewerHasMemberProfile = false,
+  viewerMemberId = null,
+  directoryMembers = [],
+}: SkillsViewProps) {
   const [catalogSkills, setCatalogSkills] = React.useState<Skill[]>(workspace.catalogSkills);
   const [prevWorkspaceCatalog, setPrevWorkspaceCatalog] = React.useState(workspace.catalogSkills);
   const [pendingReviews, setPendingReviews] = React.useState<PendingSkillReview[]>(workspace.pendingReviews);
@@ -100,8 +111,10 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
   const [batchOpen, setBatchOpen] = React.useState(false);
   const [detailSkillId, setDetailSkillId] = React.useState<string | null>(null);
   const [assessSkill, setAssessSkill] = React.useState<Skill | null>(null);
+  const [pendingQuickRate, setPendingQuickRate] = React.useState<{ skill: Skill; level: SkillLevel } | null>(null);
   const [returnTarget, setReturnTarget] = React.useState<SkillReviewTarget | null>(null);
   const [reviewingKey, setReviewingKey] = React.useState<string | null>(null);
+  const quickRateSeqRef = React.useRef<Map<string, number>>(new Map());
 
   const detailSkill = React.useMemo(
     () => (detailSkillId ? (catalogSkills.find((s) => s.id === detailSkillId) ?? null) : null),
@@ -116,10 +129,10 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
     [mySkills, category, status, query, sortBy],
   );
 
-  async function handleQuickRate(skillId: string, level: SkillLevel) {
-    if (!workspace.canEdit) return;
-    const skill = catalogSkills.find((s) => s.id === skillId);
-    if (!skill) return;
+  async function executeQuickRate(skill: Skill, level: SkillLevel) {
+    const skillId = skill.id;
+    const seq = (quickRateSeqRef.current.get(skillId) ?? 0) + 1;
+    quickRateSeqRef.current.set(skillId, seq);
 
     const previousSkill = skill;
     const updatedSkill: Skill = { ...rateSkill(skill, level, todayVn()), isSaved: true };
@@ -127,6 +140,7 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
 
     try {
       const result = await quickRateSkill({ skillId, level });
+      if (quickRateSeqRef.current.get(skillId) !== seq) return;
       if (!result.ok) {
         setCatalogSkills((prev) => prev.map((s) => (s.id === skillId ? previousSkill : s)));
         toast.error(result.error, { duration: Infinity });
@@ -134,9 +148,27 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
       }
       levelToast(skill, level);
     } catch {
+      if (quickRateSeqRef.current.get(skillId) !== seq) return;
       setCatalogSkills((prev) => prev.map((s) => (s.id === skillId ? previousSkill : s)));
       toast.error(SAVE_CONNECTION_ERROR, { duration: Infinity });
     }
+  }
+
+  async function handleQuickRate(skillId: string, level: SkillLevel) {
+    if (!workspace.canEdit) return;
+    const skill = catalogSkills.find((s) => s.id === skillId);
+    if (!skill) return;
+    if (skill.isSaved && level === skill.currentLevel) return;
+
+    if (
+      (skill.verification === "certified" || skill.verification === "pending_review") &&
+      level !== skill.currentLevel
+    ) {
+      setPendingQuickRate({ skill, level });
+      return;
+    }
+
+    await executeQuickRate(skill, level);
   }
 
   async function handleSaveAssessment({
@@ -144,6 +176,9 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
     newLevel,
     yearsOfExperience,
     evidenceNote,
+    evidenceUrl,
+    evidenceFile,
+    removeEvidenceFile,
   }: SkillAssessmentUpdate): Promise<boolean> {
     if (!workspace.canEdit) return false;
     const skill = catalogSkills.find((s) => s.id === skillId);
@@ -155,18 +190,44 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
         newLevel,
         yearsOfExperience,
         evidenceNote: evidenceNote || null,
+        evidenceUrl: evidenceUrl || null,
       });
       if (!result.ok) {
         toast.error(result.error, { duration: Infinity });
         return false;
       }
 
-      const updatedSkill: Skill = {
+      const ratedSkill: Skill = {
         ...rateSkill(skill, newLevel, todayVn()),
         yearsOfExperience,
         evidenceNote: evidenceNote || undefined,
+        evidenceUrl: evidenceUrl || undefined,
         isSaved: true,
       };
+      // The rating is committed: reflect it now so a failed file step cannot leave the UI stale.
+      setCatalogSkills((prev) => prev.map((s) => (s.id === skillId ? ratedSkill : s)));
+
+      let nextEvidenceFileUrl = skill.evidenceFileUrl;
+      if (evidenceFile) {
+        const formData = new FormData();
+        formData.set("skillId", skillId);
+        formData.set("file", evidenceFile);
+        const uploadRes = await uploadSkillEvidence(formData);
+        if (!uploadRes.ok) {
+          toast.error(`Rating saved, but the file upload failed: ${uploadRes.error}`, { duration: Infinity });
+          return false;
+        }
+        nextEvidenceFileUrl = uploadRes.data.evidenceFileUrl;
+      } else if (removeEvidenceFile && skill.evidenceFileUrl) {
+        const removeRes = await removeSkillEvidence({ skillId });
+        if (!removeRes.ok) {
+          toast.error(`Rating saved, but removing the file failed: ${removeRes.error}`, { duration: Infinity });
+          return false;
+        }
+        nextEvidenceFileUrl = undefined;
+      }
+
+      const updatedSkill: Skill = { ...ratedSkill, evidenceFileUrl: nextEvidenceFileUrl };
       setCatalogSkills((prev) => prev.map((s) => (s.id === skillId ? updatedSkill : s)));
       levelToast(skill, newLevel);
       return true;
@@ -195,6 +256,8 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
         yearsOfExperience: 0,
         lastEvaluatedAt: "",
         evidenceNote: undefined,
+        evidenceUrl: undefined,
+        evidenceFileUrl: undefined,
         reviewNote: undefined,
         reviewedByName: undefined,
         reviewedAt: undefined,
@@ -213,20 +276,32 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
   async function handleBatchSave(changedSkills: Skill[]): Promise<boolean> {
     if (!workspace.canEdit || changedSkills.length === 0) return false;
 
+    const savedSkills: Skill[] = [];
+    // Chunks already committed stay reflected in the UI even when a later chunk fails.
+    const applySaved = () => {
+      if (savedSkills.length === 0) return;
+      const byId = new Map(savedSkills.map((s) => [s.id, { ...s, isSaved: true }]));
+      setCatalogSkills((prev) => prev.map((s) => byId.get(s.id) ?? s));
+    };
     try {
-      const result = await batchSaveSkillAssessments({
-        items: changedSkills.map((s) => ({ skillId: s.id, level: s.currentLevel })),
-      });
-      if (!result.ok) {
-        toast.error(result.error, { duration: Infinity });
-        return false;
+      for (let i = 0; i < changedSkills.length; i += BATCH_SAVE_CHUNK_SIZE) {
+        const chunk = changedSkills.slice(i, i + BATCH_SAVE_CHUNK_SIZE);
+        const result = await batchSaveSkillAssessments({
+          items: chunk.map((s) => ({ skillId: s.id, level: s.currentLevel })),
+        });
+        if (!result.ok) {
+          applySaved();
+          toast.error(result.error, { duration: Infinity });
+          return false;
+        }
+        savedSkills.push(...chunk);
       }
 
-      const byId = new Map(changedSkills.map((s) => [s.id, { ...s, isSaved: true }]));
-      setCatalogSkills((prev) => prev.map((s) => byId.get(s.id) ?? s));
-      toast.success(`Saved ${pluralize(changedSkills.length, "skill rating")}`);
+      applySaved();
+      toast.success(`Saved ${pluralize(savedSkills.length, "skill rating")}`);
       return true;
     } catch {
+      applySaved();
       toast.error(SAVE_CONNECTION_ERROR, { duration: Infinity });
       return false;
     }
@@ -322,7 +397,11 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
         isOwnProfile={workspace.isOwnProfile}
         canEdit={workspace.canEdit}
         viewerHasMemberProfile={viewerHasMemberProfile}
+        viewerMemberId={viewerMemberId}
+        directoryMembers={directoryMembers}
         stats={stats}
+        catalogTotal={catalogSkills.length}
+        savedSkillsCount={mySkills.length}
         benchmark={workspace.benchmark}
         pendingReviews={pendingReviews}
         reviewingKey={reviewingKey}
@@ -358,8 +437,8 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
               }
               action={
                 workspace.canEdit ? (
-                  <Button type="button" size="sm" onClick={() => setBatchOpen(true)}>
-                    Update skill rate
+                  <Button type="button" onClick={() => setBatchOpen(true)}>
+                    Start rating skills
                   </Button>
                 ) : undefined
               }
@@ -391,7 +470,7 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
                 hasActiveFilters={hasActiveFilters}
                 onClear={clearFilters}
               >
-                <div className="w-44">
+                <div>
                   <OptionSelect
                     id="skills-status"
                     value={status}
@@ -420,8 +499,8 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
                     aria-pressed={viewMode === mode}
                     onClick={() => setViewMode(mode)}
                     className={cn(
-                      "inline-flex size-7 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      viewMode === mode && "bg-card text-foreground shadow-xs",
+                      "inline-flex size-9 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:size-7",
+                      viewMode === mode && "bg-card text-foreground",
                     )}
                   >
                     <Icon className="size-3.5" aria-hidden />
@@ -431,15 +510,10 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
             </div>
 
             {visibleSkills.length === 0 ? (
-              <div className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-border p-10">
-                <EmptyState
-                  title="No skills match these filters"
-                  description="Try another category or status, or clear the search."
-                />
-                <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
-                  Clear all filters
-                </Button>
-              </div>
+              <EmptyState
+                title="No skills match these filters"
+                description="Try another category or status, or clear the search."
+              />
             ) : viewMode === "grid" ? (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {visibleSkills.map((skill) => (
@@ -489,6 +563,32 @@ export function SkillsView({ workspace, viewerHasMemberProfile = false }: Skills
             onOpenChange={(open) => !open && setAssessSkill(null)}
             onSave={handleSaveAssessment}
             onRemove={handleRemoveSkill}
+          />
+          <ConfirmDialog
+            open={pendingQuickRate !== null}
+            onOpenChange={(open) => {
+              if (!open) setPendingQuickRate(null);
+            }}
+            title={
+              pendingQuickRate
+                ? `Change ${pendingQuickRate.skill.name} to Level ${pendingQuickRate.level}?`
+                : "Change skill level?"
+            }
+            description={
+              pendingQuickRate?.skill.verification === "pending_review"
+                ? "Changing this level will cancel your pending Level 5 review and revert the skill to self-rated."
+                : pendingQuickRate?.level === 5
+                  ? "Changing this verified skill to Level 5 will submit it for manager review."
+                  : "Changing this level will revert your verified status to self-rated."
+            }
+            confirmLabel="Change level"
+            cancelLabel="Keep current level"
+            onConfirm={() => {
+              if (!pendingQuickRate) return;
+              const { skill, level } = pendingQuickRate;
+              setPendingQuickRate(null);
+              void executeQuickRate(skill, level);
+            }}
           />
         </>
       )}

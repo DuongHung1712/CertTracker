@@ -565,6 +565,8 @@ describe("listPendingSkillReviews & counts & summary", () => {
       skillName: "System Architecture & Scalability Patterns",
       category: "backend",
       evidenceNote: "Async worker RFC",
+      evidenceUrl: null,
+      evidenceFileUrl: null,
       yearsOfExperience: 4,
       lastEvaluatedAt: "2026-11-14",
     });
@@ -603,5 +605,75 @@ describe("listPendingSkillReviews & counts & summary", () => {
       returnedCount: 1,
       averageLevel: 4,
     });
+  });
+
+  it("normalizes skill text and deduplicates repeated skill rows in workspace and summary", async () => {
+    state.skills = [
+      {
+        id: SKILL_CLOUD_ID,
+        code: "  SKL-CLD-01  ",
+        name: "  Cloud   Architecture  ",
+        domain_id: DOMAIN_CLOUD_ID,
+        description: "  Designing   AWS VPCs and   serverless workloads.  ",
+        sort_order: 1,
+      },
+      {
+        id: SKILL_CLOUD_ID,
+        code: "SKL-CLD-01",
+        name: "Duplicate row",
+        domain_id: DOMAIN_CLOUD_ID,
+        description: "Should be ignored",
+        sort_order: 2,
+      },
+    ];
+    state.memberSkills = [
+      {
+        id: "ms-1",
+        member_id: MEMBER_ID,
+        skill_id: SKILL_CLOUD_ID,
+        current_level: 4,
+        years_of_experience: 4,
+        verification_status: "self_assessed",
+        evidence_note: "   ",
+        last_evaluated_at: "2026-10-15",
+        reviewed_by: null,
+        reviewed_at: null,
+        review_note: "   ",
+        reviewer: null,
+      },
+      {
+        id: "ms-1-dup",
+        member_id: MEMBER_ID,
+        skill_id: SKILL_CLOUD_ID,
+        current_level: 4,
+        years_of_experience: 4,
+        verification_status: "self_assessed",
+        evidence_note: "   ",
+        last_evaluated_at: "2026-10-15",
+        reviewed_by: null,
+        reviewed_at: null,
+        review_note: "   ",
+        reviewer: null,
+      },
+    ];
+
+    const workspace = await loadSkillsWorkspace({
+      viewer: { role: "member", memberId: MEMBER_ID },
+    });
+    expect(workspace.status).toBe("ok");
+    if (workspace.status !== "ok") return;
+
+    expect(workspace.catalogSkills).toHaveLength(1);
+    expect(workspace.catalogSkills[0]).toMatchObject({
+      code: "SKL-CLD-01",
+      name: "Cloud Architecture",
+      description: "Designing AWS VPCs and serverless workloads.",
+      evidenceNote: undefined,
+      reviewNote: undefined,
+    });
+
+    const summary = await loadMemberSkillSummary(MEMBER_ID);
+    expect(summary.totalSkills).toBe(1);
+    expect(summary.averageLevel).toBe(4);
   });
 });

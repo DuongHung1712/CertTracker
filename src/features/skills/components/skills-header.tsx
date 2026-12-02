@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowLeft, HelpCircle, ListChecks } from "lucide-react";
+import { ArrowLeft, ExternalLink, HelpCircle, Link2, ListChecks, Paperclip } from "lucide-react";
 import { categoryLabel } from "../metrics";
 import type { PendingSkillReview, RoleBenchmark, SkillStats, SkillsWorkspaceMember } from "../types";
+import { SkillMemberSwitcher } from "./skill-member-switcher";
 import { KpiTile } from "@/components/data/kpi-tile";
 import { MemberCode } from "@/components/status/member-code";
 import { Button } from "@/components/ui/button";
@@ -48,7 +49,7 @@ export function PendingSkillReviewsSection({
                 <div className="flex flex-wrap items-center gap-2 text-body">
                   <Link
                     href={`/skills?memberId=${review.memberId}`}
-                    className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                   >
                     {review.memberName}
                   </Link>
@@ -65,14 +66,41 @@ export function PendingSkillReviewsSection({
                   </span>
                 </p>
                 {review.evidenceNote && (
-                  <p className="text-caption text-muted-foreground">{review.evidenceNote}</p>
+                  <p className="whitespace-pre-wrap text-caption text-muted-foreground">{review.evidenceNote}</p>
+                )}
+                {(review.evidenceFileUrl || review.evidenceUrl) && (
+                  <div className="mt-1 flex flex-wrap items-center gap-3 text-caption">
+                    {review.evidenceFileUrl && (
+                      <a
+                        href={review.evidenceFileUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        <Paperclip className="size-3" aria-hidden />
+                        View file
+                        <ExternalLink className="size-3" aria-hidden />
+                      </a>
+                    )}
+                    {review.evidenceUrl && (
+                      <a
+                        href={review.evidenceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                      >
+                        <Link2 className="size-3" aria-hidden />
+                        Open link
+                        <ExternalLink className="size-3" aria-hidden />
+                      </a>
+                    )}
+                  </div>
                 )}
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   disabled={isPending}
                   onClick={() => onReturn(review)}
                 >
@@ -84,7 +112,6 @@ export function PendingSkillReviewsSection({
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
                   disabled={isPending}
                   onClick={() => onApprove(review)}
                 >
@@ -108,7 +135,12 @@ interface SkillsHeaderProps {
   isOwnProfile: boolean;
   canEdit: boolean;
   viewerHasMemberProfile?: boolean;
+  viewerMemberId?: string | null;
+  directoryMembers?: SkillsWorkspaceMember[];
   stats: SkillStats;
+  catalogTotal?: number;
+  /** Saved ratings incl. Level 0; the empty state owns the entry point when this is 0. */
+  savedSkillsCount?: number;
   benchmark: RoleBenchmark;
   pendingReviews?: PendingSkillReview[];
   reviewingKey?: string | null;
@@ -124,7 +156,11 @@ export function SkillsHeader({
   isOwnProfile,
   canEdit,
   viewerHasMemberProfile = false,
+  viewerMemberId = null,
+  directoryMembers = [],
   stats,
+  catalogTotal,
+  savedSkillsCount,
   benchmark,
   pendingReviews = [],
   reviewingKey = null,
@@ -134,6 +170,10 @@ export function SkillsHeader({
   onReturnReview,
 }: SkillsHeaderProps) {
   const ofTotal = `of ${pluralize(stats.totalSkills, "skill")}`;
+  const coverageHint =
+    catalogTotal !== undefined && catalogTotal > 0
+      ? `${stats.totalSkills} of ${catalogTotal} catalog skills rated`
+      : "on a 0–5 scale";
 
   return (
     <section aria-label="Summary" className="flex flex-col gap-4">
@@ -179,22 +219,29 @@ export function SkillsHeader({
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onOpenGuide}>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {directoryMembers.length > 0 && (
+            <SkillMemberSwitcher
+              members={directoryMembers}
+              currentMemberId={targetMember.id}
+              ownMemberId={viewerMemberId}
+            />
+          )}
+          <Button type="button" variant="outline" onClick={onOpenGuide}>
             <HelpCircle aria-hidden />
             Level guide
           </Button>
-          {canEdit && stats.totalSkills > 0 && (
-            <Button type="button" size="sm" onClick={onOpenBatchAssess}>
+          {canEdit && (savedSkillsCount ?? stats.totalSkills) > 0 && (
+            <Button type="button" onClick={onOpenBatchAssess}>
               <ListChecks aria-hidden />
-              Update skill rate
+              Rate skills
             </Button>
           )}
         </div>
       </div>
 
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <KpiTile label="Average level" value={stats.averageLevel.toFixed(1)} hint="on a 0–5 scale" />
+        <KpiTile label="Average level" value={stats.averageLevel.toFixed(1)} hint={coverageHint} />
         <KpiTile label="Level 4 or higher" value={stats.strongCount} hint={ofTotal} />
         <KpiTile
           label="Certified"

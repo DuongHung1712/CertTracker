@@ -114,6 +114,11 @@ vi.mock("next/cache", () => ({ revalidatePath }));
 vi.mock("@/features/auth/queries", () => ({
   getCurrentUser: () => getCurrentUser(),
 }));
+const storageUpload = vi.fn();
+const storageDelete = vi.fn();
+vi.mock("@/lib/storage/supabase-storage", () => ({
+  createSupabaseStorage: () => ({ upload: storageUpload, delete: storageDelete }),
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => makeSupabaseClient(),
 }));
@@ -122,8 +127,10 @@ const {
   batchSaveSkillAssessments,
   quickRateSkill,
   removeMemberSkill,
+  removeSkillEvidence,
   reviewMemberSkill,
   saveSkillAssessment,
+  uploadSkillEvidence,
 } = await import("@/features/skills/actions");
 
 beforeEach(() => {
@@ -132,6 +139,8 @@ beforeEach(() => {
   updateCalls.length = 0;
   upsertCalls.length = 0;
   deleteCalls.length = 0;
+  storageUpload.mockResolvedValue(undefined);
+  storageDelete.mockResolvedValue(undefined);
   existingSingleRow = null;
   existingListRows = [];
   readError = null;
@@ -370,6 +379,29 @@ describe("batchSaveSkillAssessments", () => {
     });
     expect(revalidatePath).toHaveBeenCalledWith("/skills");
   });
+
+  it("rejects duplicate skillIds (including case/whitespace variants) without touching DB and normalizes valid GUIDs", async () => {
+    const dupResult = await batchSaveSkillAssessments({
+      items: [
+        { skillId: SKILL_ID, level: 2 },
+        { skillId: `  ${SKILL_ID.toUpperCase()} `, level: 4 },
+      ],
+    });
+    expect(dupResult).toEqual({ ok: false, error: "Duplicate skill entries are not allowed" });
+    expect(fromMock).not.toHaveBeenCalled();
+
+    affectedRows = [{ id: ROW_ID }];
+    const normalizedResult = await batchSaveSkillAssessments({
+      items: [{ skillId: `  ${SKILL_ID.toUpperCase()}  `, level: 3 }],
+    });
+    expect(normalizedResult).toEqual({ ok: true, data: { count: 1 } });
+    expect(upsertCalls[0].rows).toEqual([
+      expect.objectContaining({
+        skill_id: SKILL_ID,
+        current_level: 3,
+      }),
+    ]);
+  });
 });
 
 describe("removeMemberSkill", () => {
@@ -442,5 +474,70 @@ describe("reviewMemberSkill", () => {
       ok: false,
       error: "Only a pending Level 5 request can be approved or returned. Refresh and try again.",
     });
+  });
+});
+
+const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+
+function evidenceForm(bytes: Uint8Array) {
+  const form = new FormData();
+  form.set("skillId", SKILL_ID);
+  form.set("file", new File([bytes as BlobPart], "proof.pdf", { type: "application/pdf" }));
+  return form;
+}
+
+describe("uploadSkillEvidence", () => {
+  it("rejects a file whose bytes are not PDF/JPG/PNG/WebP, whatever its declared type", async () => {
+    const result = await uploadSkillEvidence(evidenceForm(new Uint8Array([1, 2, 3, 4])));
+    expect(result.ok).toBe(false);
+    expect(storageUpload).not.toHaveBeenCalled();
+  });
+
+  it("requires a saved rating before uploading", async () => {
+    existingSingleRow = null;
+    expect(await uploadSkillEvidence(evidenceForm(PDF_BYTES))).toEqual({
+      ok: false,
+      error: "Save the skill rating first before uploading evidence.",
+    });
+    expect(storageUpload).not.toHaveBeenCalled();
+  });
+
+  it("stores the key under the member/skill folder and deletes the replaced file", async () => {
+    existingSingleRow = { id: ROW_ID, member_id: MEMBER_ID, evidence_path: "old/path.pdf" };
+    affectedRows = [{ id: ROW_ID }];
+
+    const result = await uploadSkillEvidence(evidenceForm(PDF_BYTES));
+
+    expect(result).toEqual({ ok: true, data: { evidenceFileUrl: `/api/skills/${ROW_ID}/evidence` } });
+    const path = storageUpload.mock.calls[0][0] as string;
+    expect(path).toMatch(new RegExp(`^${MEMBER_ID}/skills/${ROW_ID}/[0-9]+\.pdf$`));
+    expect(updateCalls[0].values).toEqual({ evidence_path: path });
+    expect(storageDelete).toHaveBeenCalledWith("old/path.pdf");
+  });
+
+  it("rolls the uploaded file back when the row update fails", async () => {
+    existingSingleRow = { id: ROW_ID, member_id: MEMBER_ID, evidence_path: null };
+    affectedRows = [];
+
+    const result = await uploadSkillEvidence(evidenceForm(PDF_BYTES));
+
+    expect(result.ok).toBe(false);
+    expect(storageDelete).toHaveBeenCalledWith(storageUpload.mock.calls[0][0]);
+  });
+});
+
+describe("removeSkillEvidence", () => {
+  it("is a no-op without a stored file", async () => {
+    existingSingleRow = { id: ROW_ID, evidence_path: null };
+    expect(await removeSkillEvidence({ skillId: SKILL_ID })).toEqual({ ok: true, data: null });
+    expect(updateCalls).toHaveLength(0);
+  });
+
+  it("clears the column, then deletes the stored file", async () => {
+    existingSingleRow = { id: ROW_ID, evidence_path: "p/1.pdf" };
+    affectedRows = [{ id: ROW_ID }];
+    expect(await removeSkillEvidence({ skillId: SKILL_ID })).toEqual({ ok: true, data: null });
+    expect(updateCalls[0].values).toEqual({ evidence_path: null });
+    expect(storageDelete).toHaveBeenCalledWith("p/1.pdf");
   });
 });

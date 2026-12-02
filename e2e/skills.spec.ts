@@ -39,12 +39,12 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
     await skillsSection.getByRole("link", { name: "Rate skills" }).click();
     await expect(member).toHaveURL(/\/skills$/);
 
-    // Fresh member sees zero fake skills and clicks "Update skill rate".
+    // Fresh member sees zero fake skills and clicks "Start rating skills".
     await expect(member.getByText("No skills rated yet")).toBeVisible();
     await expect(member.getByText("Distributed Systems & Resilient Messaging")).toHaveCount(0);
-    await member.getByRole("button", { name: "Update skill rate" }).click();
+    await member.getByRole("button", { name: "Start rating skills" }).click();
 
-    const batchDialog = member.getByRole("dialog", { name: "Update skill rate" });
+    const batchDialog = member.getByRole("dialog", { name: "Rate skills" });
     const pythonRow = batchDialog.getByRole("row").filter({ hasText: "Python (FastAPI & AsyncIO)" });
     await pythonRow.getByRole("radio", { name: /^Level 3/ }).click();
     const pgRow = batchDialog.getByRole("row").filter({ hasText: "PostgreSQL & Relational Data Modeling" });
@@ -73,7 +73,7 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
     // Request Level 5 on PostgreSQL skill.
     await member.getByRole("button", { name: "Edit PostgreSQL & Relational Data Modeling" }).click();
     const l5Dialog = member.getByRole("dialog");
-    await l5Dialog.getByRole("radio", { name: /^5 · Master/ }).click();
+    await l5Dialog.getByRole("radio", { name: /^5 · SME \/ Expert/ }).click();
     await l5Dialog.getByRole("button", { name: "Send for review" }).click();
     await expect(l5Dialog).toHaveCount(0);
 
@@ -109,7 +109,7 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
     await member.getByRole("button", { name: "Edit PostgreSQL & Relational Data Modeling" }).click();
     const fixDialog = member.getByRole("dialog");
     await expect(fixDialog.getByRole("alert")).toContainText(RETURN_NOTE);
-    await fixDialog.getByRole("radio", { name: /^5 · Master/ }).click();
+    await fixDialog.getByRole("radio", { name: /^5 · SME \/ Expert/ }).click();
     await fixDialog.getByRole("button", { name: "Send for review" }).click();
     await expect(fixDialog).toHaveCount(0);
 
@@ -126,7 +126,7 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
     // Member reloads /skills and /dashboard: Level 5 is Certified and dashboard card updates.
     await member.reload();
     await member.getByRole("button", { name: "Card view" }).click(); // /skills opens in table view
-    await expect(pgCard).toContainText("Level 5 · Master");
+    await expect(pgCard).toContainText("Level 5 · SME / Expert");
     await expect(pgCard).toContainText("Certified");
 
     await member.goto("/dashboard");

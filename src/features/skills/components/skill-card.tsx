@@ -1,10 +1,12 @@
-import { Award } from "lucide-react";
+import { Award, Link2, Paperclip } from "lucide-react";
 import { categoryLabel } from "../metrics";
 import { LEVEL_SCALE_GUIDE } from "../schema";
 import type { Skill, SkillLevel } from "../types";
+import { SkillLegendPopover } from "./skill-legend-popover";
 import { SkillQuickRate } from "./skill-quick-rate";
 import { SkillStatus } from "./skill-status";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { pluralize } from "@/lib/plural";
 
 interface SkillCardProps {
@@ -30,7 +32,11 @@ export function SkillCard({
   onApprove,
   onReturn,
 }: SkillCardProps) {
-  const proof = skill.certifiedProof?.certificateName ?? skill.evidenceNote;
+  const proof =
+    skill.certifiedProof?.certificateName ??
+    skill.evidenceNote ??
+    (skill.evidenceFileUrl ? "Uploaded evidence file" : undefined) ??
+    skill.evidenceUrl;
   const showReviewActions = canReview && skill.verification === "pending_review";
 
   return (
@@ -44,7 +50,7 @@ export function SkillCard({
           <button
             type="button"
             onClick={() => onViewDetails(skill)}
-            className="rounded-xs text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-xs text-left hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             {skill.name}
           </button>
@@ -52,7 +58,9 @@ export function SkillCard({
         <SkillStatus status={skill.verification} className="shrink-0 pt-0.5" />
       </div>
 
-      <p className="line-clamp-2 text-caption text-muted-foreground">{skill.description}</p>
+      {skill.description && (
+        <p className="line-clamp-2 text-caption text-muted-foreground">{skill.description}</p>
+      )}
 
       {skill.verification === "returned" && skill.reviewNote && (
         <p className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-caption text-destructive">
@@ -61,15 +69,20 @@ export function SkillCard({
       )}
 
       <div className="mt-auto flex flex-col gap-2 rounded-md bg-muted/50 p-3">
-        <p className="text-caption font-medium text-foreground">
-          Level {skill.currentLevel} · {LEVEL_SCALE_GUIDE[skill.currentLevel].title}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-caption font-medium text-foreground">
+            Level {skill.currentLevel} · {LEVEL_SCALE_GUIDE[skill.currentLevel].title}
+          </p>
+          <SkillLegendPopover align="end" />
+        </div>
         {canEdit ? (
-          <SkillQuickRate
-            skillName={skill.name}
-            currentLevel={skill.currentLevel}
-            onRate={(level) => onQuickRate(skill.id, level)}
-          />
+          <TooltipProvider delay={300}>
+            <SkillQuickRate
+              skillName={skill.name}
+              currentLevel={skill.currentLevel}
+              onRate={(level) => onQuickRate(skill.id, level)}
+            />
+          </TooltipProvider>
         ) : (
           <p className="text-caption text-muted-foreground">{LEVEL_SCALE_GUIDE[skill.currentLevel].summary}</p>
         )}
@@ -78,10 +91,21 @@ export function SkillCard({
       <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
         <div className="flex min-w-0 flex-col text-caption text-muted-foreground">
           {proof && (
-            <span className="flex min-w-0 items-center gap-1 text-foreground">
-              {skill.certifiedProof && <Award className="size-3.5 shrink-0 text-primary" aria-hidden />}
+            <button
+              type="button"
+              onClick={() => onViewDetails(skill)}
+              title={proof}
+              className="flex min-w-0 items-center gap-1 rounded-xs text-left text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              {skill.certifiedProof ? (
+                <Award className="size-3.5 shrink-0 text-primary" aria-hidden />
+              ) : skill.evidenceFileUrl ? (
+                <Paperclip className="size-3.5 shrink-0 text-primary" aria-hidden />
+              ) : skill.evidenceUrl ? (
+                <Link2 className="size-3.5 shrink-0 text-primary" aria-hidden />
+              ) : null}
               <span className="truncate">{proof}</span>
-            </span>
+            </button>
           )}
           <span>
             {categoryLabel(skill.category)} · {pluralize(skill.yearsOfExperience, "year")}
@@ -92,7 +116,6 @@ export function SkillCard({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             className="shrink-0"
             aria-label={`Edit ${skill.name}`}
             onClick={() => onAssess(skill)}
@@ -104,7 +127,6 @@ export function SkillCard({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               disabled={reviewPending}
               onClick={() => onReturn?.(skill)}
             >
@@ -112,7 +134,6 @@ export function SkillCard({
             </Button>
             <Button
               type="button"
-              size="sm"
               disabled={reviewPending}
               onClick={() => onApprove?.(skill)}
             >

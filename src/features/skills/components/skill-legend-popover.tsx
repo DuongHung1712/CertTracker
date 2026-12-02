@@ -2,6 +2,7 @@
 
 import { HelpCircle } from "lucide-react";
 import { LEVEL_SCALE_GUIDE, SKILL_LEVELS } from "../schema";
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface SkillLegendPopoverProps {
@@ -15,16 +16,19 @@ export function SkillLegendPopover({ align = "end", side = "bottom" }: SkillLege
     <Popover>
       <PopoverTrigger
         render={
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             aria-label="What the levels 0–5 mean"
-            className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <HelpCircle className="size-3.5" aria-hidden />
-          </button>
+            title="Level guide (0–5)"
+            className="text-muted-foreground hover:text-foreground"
+          />
         }
-      />
-      <PopoverContent align={align} side={side} className="w-80 p-3">
+      >
+        <HelpCircle className="size-4" aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent align={align} side={side} className="w-80 max-w-[calc(100vw-2rem)] p-3">
         <p className="mb-2 text-label uppercase text-muted-foreground">Skill levels</p>
         <dl className="flex flex-col gap-2">
           {SKILL_LEVELS.map((lvl) => {

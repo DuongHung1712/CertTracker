@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           >
             Skip to content
           </a>
-          <Topbar email={user.email} role={user.role} />
+          <Topbar email={user.email} role={user.role} hasMember={user.memberId != null} />
           <main id="main-content" className="flex-1 p-4 sm:p-6">
             {children}
           </main>

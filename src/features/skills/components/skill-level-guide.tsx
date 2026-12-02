@@ -14,7 +14,7 @@ export function SkillLevelGuide({ open, onOpenChange }: SkillLevelGuideProps) {
         <DialogHeader>
           <DialogTitle className="text-section-title">Skill levels 0–5</DialogTitle>
           <DialogDescription>
-            Rate levels 0–4 yourself; a certificate makes them certified. Level 5 needs your manager&apos;s approval.
+            Rate levels 1–4 yourself (0 is the default for no experience); a linked certificate marks levels 1–4 as Certified. Level 5 needs your manager&apos;s approval.
           </DialogDescription>
         </DialogHeader>
 

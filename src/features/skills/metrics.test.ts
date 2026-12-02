@@ -3,6 +3,9 @@ import {
   calculateSkillStats,
   filterSkills,
   getCategoryCounts,
+  matchesSkillQuery,
+  normalizeSkillQuery,
+  normalizeSkillText,
   rateSkill,
   resolveSkillVerification,
   sortSkills,
@@ -95,18 +98,38 @@ describe("Skill metrics and calculations", () => {
     expect(returned[0].id).toBe(returnedSkill.id);
   });
 
-  it("filters skills by text search across name, code, description, and certificate", () => {
-    const results = filterSkills(SKILLS, {
+  it("filters skills by text search across name, code, description, and certificate with whitespace normalization", () => {
+    const byName = filterSkills(SKILLS, {
       category: "all",
       verification: "all",
-      query: "kubernetes",
+      query: "  KUBERNETES   &   container  ",
     });
+    expect(byName).toHaveLength(1);
+    expect(byName[0].id).toBe("skl-01");
 
-    expect(results.length).toBeGreaterThan(0);
-    expect(results.some((s) => s.name.includes("Kubernetes"))).toBe(true);
+    const byCode = filterSkills(SKILLS, {
+      category: "all",
+      verification: "all",
+      query: "  skl-tst-04 ",
+    });
+    expect(byCode).toHaveLength(1);
+    expect(byCode[0].name).toBe("Python (FastAPI & AsyncIO)");
+
+    const byCert = filterSkills(SKILLS, {
+      category: "all",
+      verification: "all",
+      query: "  saa-c03 ",
+    });
+    expect(byCert).toHaveLength(1);
+    expect(byCert[0].id).toBe("skl-01");
+
+    expect(normalizeSkillQuery("  AWS   Solutions   Architect  ")).toBe("aws solutions architect");
+    expect(normalizeSkillText("  Distributed   Systems  ")).toBe("Distributed Systems");
+    expect(matchesSkillQuery(SKILLS[0], "   ")).toBe(true);
+    expect(matchesSkillQuery(SKILLS[0], "SKL-TST-01")).toBe(true);
   });
 
-  it("sorts skills by level and name", () => {
+  it("sorts skills deterministically by level, name, and recent date ties", () => {
     const sortedDesc = sortSkills(SKILLS, "level-desc");
     expect(sortedDesc[0].currentLevel).toBeGreaterThanOrEqual(sortedDesc[sortedDesc.length - 1].currentLevel);
 
@@ -115,6 +138,13 @@ describe("Skill metrics and calculations", () => {
 
     const sortedName = sortSkills(SKILLS, "name-asc");
     expect(sortedName[0].name.localeCompare(sortedName[1].name)).toBeLessThanOrEqual(0);
+
+    const sameDateSkills: Skill[] = [
+      { ...SKILLS[3], id: "skl-b", code: "SKL-B", name: "Zeta", lastEvaluatedAt: "2026-11-20" },
+      { ...SKILLS[0], id: "skl-a", code: "SKL-A", name: "Alpha", lastEvaluatedAt: "2026-11-20" },
+    ];
+    const sortedRecent = sortSkills(sameDateSkills, "recent");
+    expect(sortedRecent.map((s) => s.name)).toEqual(["Alpha", "Zeta"]);
   });
 
   it("tallies category counts correctly", () => {
@@ -216,7 +246,7 @@ describe("Skill schemas validation", () => {
     ).toBe(false);
   });
 
-  it("validates batchSaveSkillAssessmentsSchema and rejects empty or duplicate skillIds", () => {
+  it("validates batchSaveSkillAssessmentsSchema and rejects empty or duplicate skillIds (including case/whitespace variants)", () => {
     expect(batchSaveSkillAssessmentsSchema.safeParse({ items: [] }).success).toBe(false);
     expect(
       batchSaveSkillAssessmentsSchema.safeParse({
@@ -229,11 +259,21 @@ describe("Skill schemas validation", () => {
     expect(
       batchSaveSkillAssessmentsSchema.safeParse({
         items: [
-          { skillId: SKILL_ID, level: 0 },
-          { skillId: SKILL_ID_2, level: 5 },
+          { skillId: SKILL_ID, level: 3 },
+          { skillId: `  ${SKILL_ID.toUpperCase()}  `, level: 4 },
         ],
       }).success,
-    ).toBe(true);
+    ).toBe(false);
+    const valid = batchSaveSkillAssessmentsSchema.safeParse({
+      items: [
+        { skillId: `  ${SKILL_ID.toUpperCase()}  `, level: 0 },
+        { skillId: SKILL_ID_2, level: 5 },
+      ],
+    });
+    expect(valid.success).toBe(true);
+    if (valid.success) {
+      expect(valid.data.items[0].skillId).toBe(SKILL_ID);
+    }
   });
 
   it("requires non-empty note when reviewMemberSkillSchema decision is return", () => {

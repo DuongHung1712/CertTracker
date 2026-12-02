@@ -40,7 +40,14 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** UX filter only — access is enforced by RLS. */
 export function navForUser(role: Role, hasMember: boolean): NavItem[] {
-  return NAV_ITEMS.filter((item) => item.roles.includes(role) && (!item.requiresMember || hasMember));
+  return NAV_ITEMS.flatMap((item) => {
+    if (!item.roles.includes(role)) return [];
+    if (item.href === "/skills" && !hasMember && (role === "admin" || role === "manager")) {
+      return [{ ...item, label: "Skill reviews" }];
+    }
+    if (item.requiresMember && !hasMember) return [];
+    return [item];
+  });
 }
 
 export function isActivePath(pathname: string, href: string): boolean {
@@ -51,7 +58,16 @@ const EXTRA_ROUTE_LABELS: ReadonlyArray<{ href: string; label: string }> = [
   { href: "/profile", label: "Profile" },
 ];
 
-export function labelForPath(pathname: string): string {
+export function labelForPath(
+  pathname: string,
+  options?: { role?: Role; hasMember?: boolean; viewingOtherMember?: boolean },
+): string {
+  if (isActivePath(pathname, "/skills")) {
+    if (options?.viewingOtherMember) return "Member skills";
+    if (options && options.hasMember === false && (options.role === "admin" || options.role === "manager")) {
+      return "Skill reviews";
+    }
+  }
   return (
     NAV_ITEMS.find((item) => isActivePath(pathname, item.href))?.label ??
     EXTRA_ROUTE_LABELS.find((item) => isActivePath(pathname, item.href))?.label ??

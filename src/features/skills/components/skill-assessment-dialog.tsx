@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Check, Undo2 } from "lucide-react";
+import { Check, ExternalLink, Paperclip, Trash2, Undo2 } from "lucide-react";
 import { LEVEL_SCALE_GUIDE, SKILL_LEVELS, updateSkillAssessmentSchema } from "../schema";
 import type { Skill, SkillLevel } from "../types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FileDropzone } from "@/components/file-dropzone";
 import { RequiredMark } from "@/components/required-mark";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES } from "@/lib/storage/evidence";
 import { cn } from "@/lib/utils";
 
 export interface SkillAssessmentUpdate {
@@ -26,6 +28,9 @@ export interface SkillAssessmentUpdate {
   newLevel: SkillLevel;
   yearsOfExperience: number;
   evidenceNote: string;
+  evidenceUrl?: string;
+  evidenceFile?: File | null;
+  removeEvidenceFile?: boolean;
 }
 
 interface SkillAssessmentDialogProps {
@@ -53,11 +58,33 @@ function AssessmentForm({
   const [level, setLevel] = React.useState<SkillLevel>(skill.currentLevel);
   const [yearsInput, setYearsInput] = React.useState(String(skill.yearsOfExperience));
   const [note, setNote] = React.useState(skill.evidenceNote ?? "");
+  const [evidenceUrl, setEvidenceUrl] = React.useState(skill.evidenceUrl ?? "");
+  const [evidenceFile, setEvidenceFile] = React.useState<File | null>(null);
+  const [removeExistingFile, setRemoveExistingFile] = React.useState(false);
   const [yearsError, setYearsError] = React.useState<string | null>(null);
   const [noteError, setNoteError] = React.useState<string | null>(null);
+  const [urlError, setUrlError] = React.useState<string | null>(null);
+  const [fileError, setFileError] = React.useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = React.useState(false);
   const [removing, setRemoving] = React.useState(false);
+  const radiogroupRef = React.useRef<HTMLDivElement>(null);
+  const yearsInputRef = React.useRef<HTMLInputElement>(null);
+  const noteInputRef = React.useRef<HTMLTextAreaElement>(null);
+  const urlInputRef = React.useRef<HTMLInputElement>(null);
   const needsReview = LEVEL_SCALE_GUIDE[level].requiresReview;
+
+  function handleLevelKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (pending || removing) return;
+    let next: SkillLevel | undefined;
+    if (e.key === "ArrowRight") next = Math.min(5, level + 1) as SkillLevel;
+    else if (e.key === "ArrowLeft") next = Math.max(0, level - 1) as SkillLevel;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = 5;
+    if (next === undefined) return;
+    e.preventDefault();
+    setLevel(next);
+    radiogroupRef.current?.querySelector<HTMLButtonElement>(`[data-level="${next}"]`)?.focus();
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -66,16 +93,23 @@ function AssessmentForm({
       newLevel: level,
       yearsOfExperience: yearsInput,
       evidenceNote: note,
+      evidenceUrl,
     });
     if (!parsed.success) {
       let nextYearsError: string | null = null;
       let nextNoteError: string | null = null;
+      let nextUrlError: string | null = null;
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === "yearsOfExperience" && !nextYearsError) nextYearsError = issue.message;
         if (issue.path[0] === "evidenceNote" && !nextNoteError) nextNoteError = issue.message;
+        if (issue.path[0] === "evidenceUrl" && !nextUrlError) nextUrlError = issue.message;
       }
       setYearsError(nextYearsError);
       setNoteError(nextNoteError);
+      setUrlError(nextUrlError);
+      if (nextYearsError) yearsInputRef.current?.focus();
+      else if (nextNoteError) noteInputRef.current?.focus();
+      else if (nextUrlError) urlInputRef.current?.focus();
       return;
     }
 
@@ -86,6 +120,9 @@ function AssessmentForm({
         newLevel: level,
         yearsOfExperience: Math.round(parsed.data.yearsOfExperience * 10) / 10,
         evidenceNote: parsed.data.evidenceNote ?? "",
+        evidenceUrl: parsed.data.evidenceUrl ?? "",
+        evidenceFile,
+        removeEvidenceFile: removeExistingFile && !evidenceFile,
       });
       if (result !== false) onClose();
     } finally {
@@ -124,7 +161,14 @@ function AssessmentForm({
           <legend className="mb-2 text-label uppercase text-muted-foreground">
             Your level <RequiredMark />
           </legend>
-          <div role="radiogroup" aria-label="Your level" aria-required="true" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div
+            ref={radiogroupRef}
+            role="radiogroup"
+            aria-label="Your level"
+            aria-required="true"
+            onKeyDown={handleLevelKeyDown}
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+          >
             {SKILL_LEVELS.map((lvl) => {
               const info = LEVEL_SCALE_GUIDE[lvl];
               const selected = level === lvl;
@@ -133,11 +177,13 @@ function AssessmentForm({
                   key={lvl}
                   type="button"
                   role="radio"
+                  data-level={lvl}
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   disabled={pending || removing}
                   onClick={() => setLevel(lvl)}
                   className={cn(
-                    "flex flex-col items-start gap-0.5 rounded-md border p-2.5 text-left text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
+                    "flex flex-col items-start gap-0.5 rounded-md border p-2.5 text-left text-caption transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50",
                     selected ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted/50",
                   )}
                 >
@@ -162,6 +208,7 @@ function AssessmentForm({
             Years using this skill at work <RequiredMark />
           </FieldLabel>
           <Input
+            ref={yearsInputRef}
             id="skill-years"
             type="number"
             min={0}
@@ -175,7 +222,7 @@ function AssessmentForm({
               setYearsInput(e.target.value);
               if (yearsError) setYearsError(null);
             }}
-            className="w-32 tabular-nums"
+            className="h-9 w-32 tabular-nums"
           />
           <FieldError errors={yearsError ? [{ message: yearsError }] : []} />
         </Field>
@@ -183,6 +230,7 @@ function AssessmentForm({
         <Field data-invalid={!!noteError}>
           <FieldLabel htmlFor="skill-evidence">What have you done with it?</FieldLabel>
           <Textarea
+            ref={noteInputRef}
             id="skill-evidence"
             rows={3}
             maxLength={1000}
@@ -198,6 +246,71 @@ function AssessmentForm({
           />
           <FieldDescription>A project or result helps your manager trust the rating.</FieldDescription>
           <FieldError errors={noteError ? [{ message: noteError }] : []} />
+        </Field>
+
+        <Field data-invalid={!!urlError}>
+          <FieldLabel htmlFor="skill-evidence-url">Evidence link (optional)</FieldLabel>
+          <Input
+            ref={urlInputRef}
+            id="skill-evidence-url"
+            type="url"
+            maxLength={2000}
+            aria-invalid={!!urlError}
+            disabled={pending || removing}
+            placeholder="https://github.com/org/repo/pull/42"
+            value={evidenceUrl}
+            onChange={(e) => {
+              setEvidenceUrl(e.target.value);
+              if (urlError) setUrlError(null);
+            }}
+            className="h-9"
+          />
+          <FieldDescription>Link a PR, architecture doc, demo, or portfolio proving this skill.</FieldDescription>
+          <FieldError errors={urlError ? [{ message: urlError }] : []} />
+        </Field>
+
+        <Field data-invalid={!!fileError}>
+          <FieldLabel htmlFor="skill-evidence-file">Evidence file (optional)</FieldLabel>
+          {skill.evidenceFileUrl && !removeExistingFile && !evidenceFile && (
+            <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-caption">
+              <a
+                href={skill.evidenceFileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-w-0 items-center gap-1.5 font-medium text-primary hover:underline"
+              >
+                <Paperclip className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">View uploaded evidence</span>
+                <ExternalLink className="size-3 shrink-0" aria-hidden />
+              </a>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={pending || removing}
+                onClick={() => setRemoveExistingFile(true)}
+                className="h-7 px-2 text-muted-foreground hover:text-destructive"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Remove
+              </Button>
+            </div>
+          )}
+          <FileDropzone
+            id="skill-evidence-file"
+            file={evidenceFile}
+            onChange={(nextFile) => {
+              setEvidenceFile(nextFile);
+              setFileError(null);
+              if (nextFile) setRemoveExistingFile(false);
+            }}
+            accept={EVIDENCE_ACCEPT}
+            maxBytes={MAX_EVIDENCE_BYTES}
+            onReject={setFileError}
+            disabled={pending || removing}
+          />
+          <FieldDescription>PDF, JPG, PNG, or WebP up to 4 MB (screenshots, reports, or certificates).</FieldDescription>
+          <FieldError errors={fileError ? [{ message: fileError }] : []} />
         </Field>
 
         <DialogFooter className="sm:items-center">
@@ -225,7 +338,7 @@ function AssessmentForm({
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
         title={`Remove ${skill.name} from your skills?`}
-        description="Your rating, years of experience, and note for this skill will be removed from your profile."
+        description="Your rating, years of experience, note, and any attached evidence for this skill will be removed from your profile."
         confirmLabel="Remove"
         pendingLabel="Removing…"
         pending={removing}

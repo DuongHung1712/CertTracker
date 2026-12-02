@@ -1,4 +1,4 @@
-import { Award, ExternalLink, ShieldCheck, Undo2 } from "lucide-react";
+import { Award, ExternalLink, Link2, Paperclip, ShieldCheck, Undo2 } from "lucide-react";
 import { categoryLabel } from "../metrics";
 import { LEVEL_SCALE_GUIDE } from "../schema";
 import type { Skill } from "../types";
@@ -106,24 +106,31 @@ export function SkillDetailDialog({
         <section className="flex flex-col gap-2 text-caption">
           <h3 className="text-label uppercase text-muted-foreground">Proof</h3>
           {proof ? (
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 gap-2">
-                <Award className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-                <div className="min-w-0">
-                  <p className="font-medium text-foreground">{proof.certificateName}</p>
-                  <p className="text-muted-foreground">{proofMeta}</p>
+            <div className="flex flex-col gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 gap-2">
+                  <Award className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                  <div className="min-w-0">
+                    <p className="font-medium text-foreground">{proof.certificateName}</p>
+                    <p className="text-muted-foreground">{proofMeta}</p>
+                  </div>
                 </div>
+                {proof.credentialUrl && (
+                  <a
+                    href={proof.credentialUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
+                  >
+                    View certificate
+                    <ExternalLink className="size-3" aria-hidden />
+                  </a>
+                )}
               </div>
-              {proof.credentialUrl && (
-                <a
-                  href={proof.credentialUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
-                >
-                  View certificate
-                  <ExternalLink className="size-3" aria-hidden />
-                </a>
+              {skill.currentLevel === 0 && (
+                <p className="rounded-md bg-muted/50 px-2.5 py-1.5 text-muted-foreground">
+                  Level 0 remains Self-rated until rated Level 1+.
+                </p>
               )}
             </div>
           ) : endorsedLevel5 ? (
@@ -141,11 +148,49 @@ export function SkillDetailDialog({
                 : "No linked certificate yet."}
             </p>
           )}
+          {skill.evidenceFileUrl && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+              <span className="inline-flex min-w-0 items-center gap-2 font-medium text-foreground">
+                <Paperclip className="size-4 shrink-0 text-primary" aria-hidden />
+                <span className="truncate">Uploaded evidence file</span>
+              </span>
+              <a
+                href={skill.evidenceFileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
+              >
+                View file
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
+            </div>
+          )}
+          {skill.evidenceUrl && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/30 px-3 py-2">
+              <span className="inline-flex min-w-0 items-center gap-2 text-foreground">
+                <Link2 className="size-4 shrink-0 text-primary" aria-hidden />
+                <span className="truncate" title={skill.evidenceUrl}>
+                  {skill.evidenceUrl}
+                </span>
+              </span>
+              <a
+                href={skill.evidenceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
+              >
+                Open link
+                <ExternalLink className="size-3" aria-hidden />
+              </a>
+            </div>
+          )}
           {skill.evidenceNote && (
-            <p className="text-foreground">
-              <span className="text-muted-foreground">{canEdit ? "Your note: " : "Member note: "}</span>
-              {skill.evidenceNote}
-            </p>
+            <div className="rounded-md bg-muted/40 p-3 text-foreground">
+              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                {canEdit ? "Your note" : "Member note"}
+              </span>
+              <p className="whitespace-pre-wrap break-words">{skill.evidenceNote}</p>
+            </div>
           )}
         </section>
 
