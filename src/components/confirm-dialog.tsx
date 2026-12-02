@@ -59,7 +59,7 @@ export function ConfirmDialog({
           <AlertDialogTitle className="text-section-title wrap-anywhere">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-body wrap-anywhere">{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {children && <div className="max-h-[45vh] min-w-0 overflow-y-auto">{children}</div>}
+        {children && <div className="max-h-[45vh] min-w-0 overflow-y-auto overscroll-contain">{children}</div>}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
           <Button variant={variant} disabled={pending || confirmDisabled} onClick={onConfirm}>

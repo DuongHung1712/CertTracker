@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(68);
+select plan(83);
 
 create function pg_temp.login_as(uid uuid) returns void language plpgsql as $$
 begin
@@ -26,7 +26,7 @@ begin
 end;
 $$;
 
--- Own fixtures: isolated from seed.sql rows (plus catalogue assertions against seeded 9 domains & 182 skills).
+-- Own fixtures: isolated from seed.sql rows (plus catalogue assertions against seeded 9 domains & 200 skills).
 insert into public.dcs (id, name) values ('00000000-0000-0000-0000-0000000030d1', 'SK DC') on conflict do nothing;
 insert into public.programs (id, name, dc_id)
   values ('00000000-0000-0000-0000-0000000030f1', 'SK Program', '00000000-0000-0000-0000-0000000030d1') on conflict do nothing;
@@ -56,10 +56,10 @@ insert into public.manager_scopes (team_id, user_id) values
   on conflict do nothing;
 insert into public.skill_domains (id, name, slug, sort_order)
   values ('30d00000-0000-0000-0000-000000000001', 'SK Domain', 'sk-domain', 3001);
-insert into public.skills (id, code, name, domain_id) values
-  ('30500000-0000-0000-0000-000000000001', 'SKL-SKT-01', 'SK Skill One', '30d00000-0000-0000-0000-000000000001'),
-  ('30500000-0000-0000-0000-000000000002', 'SKL-SKT-02', 'SK Skill Two', '30d00000-0000-0000-0000-000000000001'),
-  ('30500000-0000-0000-0000-000000000003', 'SKL-SKT-03', 'SK Skill Three', '30d00000-0000-0000-0000-000000000001');
+insert into public.skills (id, code, name, domain_id, description) values
+  ('30500000-0000-0000-0000-000000000001', 'SKL-SKT-01', 'SK Skill One', '30d00000-0000-0000-0000-000000000001', 'Test fixture skill one description.'),
+  ('30500000-0000-0000-0000-000000000002', 'SKL-SKT-02', 'SK Skill Two', '30d00000-0000-0000-0000-000000000001', 'Test fixture skill two description.'),
+  ('30500000-0000-0000-0000-000000000003', 'SKL-SKT-03', 'SK Skill Three', '30d00000-0000-0000-0000-000000000001', 'Test fixture skill three description.');
 insert into public.member_skills (id, member_id, skill_id, current_level)
   values ('30600000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', '30500000-0000-0000-0000-000000000001', 2);
 insert into public.member_skills (member_id, skill_id, current_level)
@@ -76,8 +76,8 @@ select has_table('public', 'skill_certificate_links', 'skill_certificate_links t
 select has_table('public', 'member_skills', 'member_skills table exists');
 
 select throws_ok(
-  $$insert into public.skills (code, name, domain_id, benchmark_level)
-    values ('INVALID_CODE', 'Bad Skill', '30d00000-0000-0000-0000-000000000001', 3)$$,
+  $$insert into public.skills (code, name, domain_id, description, benchmark_level)
+    values ('INVALID_CODE', 'Bad Skill', '30d00000-0000-0000-0000-000000000001', 'Invalid code test description.', 3)$$,
   '23514', null, 'rejects invalid skill code pattern');
 select throws_ok(
   $$insert into public.member_skills (member_id, skill_id, current_level)
@@ -122,7 +122,7 @@ select lives_ok(
   'member edits a note on a certified skill without touching the review');
 select pg_temp.logout();
 
--- 16..22: Full 9 domains & 182 skills catalogue + DC34 code check
+-- 16..22: Full 9 domains & 200 canonical skills catalogue + DC34 code check
 select is(
   (select count(*)::int from public.skill_domains
     where slug in ('cloud', 'backend', 'frontend', 'devops', 'security', 'data_ai', 'leadership', 'mobile', 'embedded')),
@@ -130,22 +130,22 @@ select is(
 select is(
   (select name from public.skill_domains where slug = 'leadership'),
   'Leadership & Collaboration', 'leadership domain uses updated name');
-select ok(
-  (select count(*)::int from public.skills where id::text like '5eed0000-0000-0000-0000-0000%') >= 182,
-  'at least 182 seeded catalogue skills exist');
+select is(
+  (select count(*)::int from public.skills where id::text like '5eed0000-0000-0000-0000-0000%'),
+  200, 'exactly 200 canonical seeded catalogue skills exist');
 select is(
   (select count(*)::int from public.skills
     where id between '5eed0000-0000-0000-0000-00000000a201'::uuid and '5eed0000-0000-0000-0000-00000000a216'::uuid),
   16, 'original 16 a201..a216 skill UUIDs are preserved');
 select is(
   (select count(*)::int from public.skills where code like 'DC34-%'),
-  117, 'all 117 DC34 skills are seeded');
+  77, 'all 77 curated DC34 skills are seeded');
 select ok(
   exists (select 1 from public.skills where code = 'DC34-001'),
   'DC34-001 exists in seeded skills');
 select lives_ok(
-  $$insert into public.skills (id, code, name, domain_id)
-    values ('30500000-0000-0000-0000-000000000004', 'DC34-999', 'SK DC34 Allowed', '30d00000-0000-0000-0000-000000000001')$$,
+  $$insert into public.skills (id, code, name, domain_id, description)
+    values ('30500000-0000-0000-0000-000000000004', 'DC34-999', 'SK DC34 Allowed', '30d00000-0000-0000-0000-000000000001', 'Allowed code format fixture description.')$$,
   'skills_code_check allows DC34-NNN codes');
 
 -- 23..32: Member numeric(4,1) YoE, explicit self_assessed L4 guard, immutability, delete
@@ -420,6 +420,117 @@ select throws_ok(
   $$update public.member_skills set current_level = 5, verification_status = 'self_assessed'
     where id = '30600000-0000-0000-0000-000000000002'$$,
   '23514', null, 'member_skills_level5_reviewed_check rejects Level 5 without review');
+select pg_temp.logout();
+
+-- 69..75: Standardized descriptions, domain fixes, case/whitespace-insensitive dedup, and normalization triggers
+select is(
+  (select count(*)::int from public.skills
+    where length(btrim(description)) = 0
+       or description ilike '%DC34%'
+       or description ilike '%skill matrix%'
+       or description ilike '%as a whole%'
+       or description ilike '%Part of %'),
+  0, 'zero skills have empty or boilerplate DC34 descriptions');
+
+select is(
+  (select count(*)::int from (
+    select lower(public.normalize_catalog_text(name))
+    from public.skills
+    group by 1
+    having count(*) > 1
+  ) dupes),
+  0, 'zero case/whitespace-insensitive duplicate skill names exist');
+
+select is(
+  (select count(*)::int from public.skills s
+    join public.skill_domains d on d.id = s.domain_id
+    where s.code in ('DC34-135', 'DC34-136')
+      and d.slug = 'backend'),
+  2, 'Design Patterns and Data Structures & Algorithms belong to backend domain');
+
+select throws_ok(
+  $$insert into public.skills (code, name, domain_id, description)
+    values ('SKL-DUP-01', '  pYtHoN  ', '30d00000-0000-0000-0000-000000000001', 'Duplicate python skill test.')$$,
+  '23505', null, 'rejects case/whitespace variant of an existing skill name');
+
+select throws_ok(
+  $$insert into public.skill_domains (name, slug, sort_order)
+    values ('  backend   &   systems  ', 'backend-dupe', 3002)$$,
+  '23505', null, 'rejects case/whitespace variant of an existing skill_domain name');
+
+select throws_ok(
+  $$insert into public.skills (code, name, domain_id, description)
+    values ('SKL-BLK-01', 'Blank Description Skill', '30d00000-0000-0000-0000-000000000001', '   ')$$,
+  '23514', null, 'rejects blank or whitespace-only skill description');
+
+insert into public.skills (id, code, name, domain_id, description)
+  values ('30500000-0000-0000-0000-000000000005', '  skl-nrm-01  ', '  Normalized   Skill   Name  ', '30d00000-0000-0000-0000-000000000001', '  Normalized   description   text.  ');
+select ok(
+  (select code = 'SKL-NRM-01'
+      and name = 'Normalized Skill Name'
+      and description = 'Normalized description text.'
+    from public.skills where id = '30500000-0000-0000-0000-000000000005'),
+  'skills_normalize_text trigger trims and collapses whitespace on code, name, and description');
+
+-- 76..80: Curated catalogue removals, restored team-active skills, team-matrix additions, and contiguous sort_order
+select is(
+  (select count(*)::int from public.skills
+    where code in (
+      'DC34-014', 'DC34-025', 'DC34-026', 'DC34-034', 'DC34-037', 'DC34-041', 'DC34-058',
+      'DC34-059', 'DC34-108', 'DC34-125', 'DC34-127', 'DC34-148', 'DC34-152', 'DC34-182'
+    )),
+  0, 'all 14 permanently retired obscure DC34 skills remain removed');
+
+select is(
+  (select count(*)::int from public.skills
+    where code in (
+      'DC34-003', 'DC34-009', 'DC34-047', 'DC34-048', 'DC34-064',
+      'DC34-093', 'DC34-120', 'DC34-146', 'DC34-181'
+    )),
+  9, '9 team-active DC34 skills are kept in the catalogue');
+
+select is(
+  (select count(*)::int from public.skills
+    where id between '5eed0000-0000-0000-0000-00000000a266'::uuid and '5eed0000-0000-0000-0000-00000000a2b2'::uuid),
+  59, 'all 59 curated modern & team-matrix skills (a266..a2b2) exist');
+
+select is(
+  (select count(*)::int from (
+    select lower(public.normalize_catalog_text(description))
+    from public.skills
+    where id::text like '5eed0000-0000-0000-0000-0000%'
+    group by 1
+    having count(*) > 1
+  ) dupes),
+  0, 'zero duplicate descriptions exist across canonical seeded skills');
+
+select ok(
+  (select count(*) = 200
+      and count(distinct sort_order) = 200
+      and min(sort_order) = 1
+      and max(sort_order) = 200
+    from public.skills
+    where id::text like '5eed0000-0000-0000-0000-0000%'),
+  'canonical seeded skills have contiguous unique sort_order 1..200');
+
+-- 81..83: member_skills evidence_url & evidence_path constraints
+select pg_temp.login_as('30a00000-0000-0000-0000-000000000001');
+select lives_ok(
+  $$update public.member_skills
+      set evidence_url = 'https://github.com/org/repo/pull/42',
+          evidence_path = '30000000-0000-0000-0000-000000000001/skills/30600000-0000-0000-0000-000000000002/1700000000.pdf'
+    where id = '30600000-0000-0000-0000-000000000002'$$,
+  'member saves valid https evidence_url and evidence_path on own skill');
+select throws_ok(
+  $$update public.member_skills
+      set evidence_url = 'javascript:alert(1)'
+    where id = '30600000-0000-0000-0000-000000000002'$$,
+  '23514', null, 'rejects non-http(s) evidence_url');
+select throws_ok(
+  $$update public.member_skills
+      set evidence_path = '30000000-0000-0000-0000-000000000099/skills/30600000-0000-0000-0000-000000000002/1700000000.pdf'
+    where id = '30600000-0000-0000-0000-000000000002'$$,
+  '23514', null, 'rejects evidence_path outside the row''s own member/skill folder');
 select pg_temp.logout();
 
 select * from finish();

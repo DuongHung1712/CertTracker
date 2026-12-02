@@ -142,7 +142,7 @@ describe("SkillsView", () => {
     expect(screen.queryByText("Python (FastAPI & AsyncIO)")).toBeNull();
   });
 
-  it("renders empty profile state with Update skill rate CTA when member has zero saved skills", () => {
+  it("renders empty profile state with Start rating skills CTA when member has zero saved skills", () => {
     render(
       <SkillsView
         workspace={makeWorkspace({
@@ -153,7 +153,7 @@ describe("SkillsView", () => {
     );
 
     expect(screen.getByText("No skills rated yet")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Update skill rate" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Start rating skills" })).toBeDefined();
     expect(screen.queryByText("No skills match these filters")).toBeNull();
   });
 
@@ -229,6 +229,7 @@ describe("SkillsView", () => {
 
     await user.click(within(tsCard).getByRole("radio", { name: /^Level 4/ }));
     await user.click(within(awsCard).getByRole("radio", { name: /^Level 3/ }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Change level" }));
 
     rejectFirst({ ok: false, error: "Could not save TS." });
 
@@ -247,7 +248,7 @@ describe("SkillsView", () => {
     render(<SkillsView workspace={makeWorkspace()} />);
 
     await user.click(screen.getByRole("button", { name: "Edit TypeScript & Type-Level Design" }));
-    await user.click(screen.getByRole("radio", { name: /^5 · Master/ }));
+    await user.click(screen.getByRole("radio", { name: /^5 ·/ }));
     expect(screen.getByText(/Level 5 needs your manager/)).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Send for review" }));
 
@@ -272,7 +273,7 @@ describe("SkillsView", () => {
     await waitFor(() => expect(screen.queryByText("TypeScript & Type-Level Design")).toBeNull());
   });
 
-  it("batch-saves a partial subset of skills from Update skill rate", async () => {
+  it("batch-saves a partial subset of skills from Start rating skills", async () => {
     const user = userEvent.setup();
     render(
       <SkillsView
@@ -283,7 +284,7 @@ describe("SkillsView", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Update skill rate" }));
+    await user.click(screen.getByRole("button", { name: "Start rating skills" }));
     await user.click(screen.getByRole("radio", { name: /^Level 3/ }));
     await user.click(screen.getByRole("button", { name: "Save ratings" }));
 
@@ -316,7 +317,7 @@ describe("SkillsView", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: "Update skill rate" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Rate skills" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
 
     // Approve Go Microservices at Level 5

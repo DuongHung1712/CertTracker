@@ -543,6 +543,8 @@ export type Database = {
           created_at: string
           current_level: number
           evidence_note: string | null
+          evidence_path: string | null
+          evidence_url: string | null
           id: string
           last_evaluated_at: string
           manager_endorsement_requested: boolean
@@ -559,6 +561,8 @@ export type Database = {
           created_at?: string
           current_level?: number
           evidence_note?: string | null
+          evidence_path?: string | null
+          evidence_url?: string | null
           id?: string
           last_evaluated_at?: string
           manager_endorsement_requested?: boolean
@@ -575,6 +579,8 @@ export type Database = {
           created_at?: string
           current_level?: number
           evidence_note?: string | null
+          evidence_path?: string | null
+          evidence_url?: string | null
           id?: string
           last_evaluated_at?: string
           manager_endorsement_requested?: boolean
@@ -895,7 +901,7 @@ export type Database = {
           benchmark_level?: number
           code: string
           created_at?: string
-          description?: string
+          description: string
           domain_id: string
           id?: string
           name: string
@@ -1394,6 +1400,7 @@ export type Database = {
       move_open_records_to_learning: { Args: never; Returns: number }
       my_member_id: { Args: never; Returns: string }
       next_member_code: { Args: never; Returns: string }
+      normalize_catalog_text: { Args: { p_text: string }; Returns: string }
       notification_staff: {
         Args: never
         Returns: {

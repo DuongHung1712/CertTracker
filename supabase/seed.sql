@@ -76,38 +76,10 @@ insert into public.manager_scopes (team_id, user_id)
   values ('5eed0000-0000-0000-0000-00000000a001', '5eed0000-0000-0000-0000-00000000f00b');
 
 -- Skills matrix demo data (moved from migration 20261119000001: it names seed-only members and certificates).
--- Seed Domains (matches migration 20261126000001_my_skills_persistence)
-insert into public.skill_domains (id, name, slug, sort_order) values
-  ('5eed0000-0000-0000-0000-00000000d001', 'Cloud & Infrastructure', 'cloud', 1),
-  ('5eed0000-0000-0000-0000-00000000d002', 'Backend & Systems', 'backend', 2),
-  ('5eed0000-0000-0000-0000-00000000d003', 'Frontend & Web', 'frontend', 3),
-  ('5eed0000-0000-0000-0000-00000000d004', 'DevOps & SRE', 'devops', 4),
-  ('5eed0000-0000-0000-0000-00000000d005', 'Security & Compliance', 'security', 5),
-  ('5eed0000-0000-0000-0000-00000000d006', 'Data & AI', 'data_ai', 6),
-  ('5eed0000-0000-0000-0000-00000000d007', 'Leadership & Collaboration', 'leadership', 7),
-  ('5eed0000-0000-0000-0000-00000000d008', 'Mobile & Native', 'mobile', 8),
-  ('5eed0000-0000-0000-0000-00000000d009', 'Embedded & IoT', 'embedded', 9)
-on conflict (slug) do nothing;
-
--- Seed Standard Skills
-insert into public.skills (id, code, name, domain_id, description, benchmark_level, sort_order) values
-  ('5eed0000-0000-0000-0000-00000000a201', 'SKL-CLD-01', 'Cloud Architecture & AWS Services', '5eed0000-0000-0000-0000-00000000d001', 'Designing high-availability, fault-tolerant VPCs, multi-region architectures, and serverless compute clusters on AWS.', 4, 1),
-  ('5eed0000-0000-0000-0000-00000000a202', 'SKL-OPS-01', 'Kubernetes & Container Orchestration', '5eed0000-0000-0000-0000-00000000d004', 'Deploying, scaling, and operating multi-tenant Kubernetes clusters with custom CRDs, Helm charts, and ingress routing.', 3, 2),
-  ('5eed0000-0000-0000-0000-00000000a203', 'SKL-CLD-02', 'Infrastructure as Code (Terraform)', '5eed0000-0000-0000-0000-00000000d001', 'Declarative infrastructure management, remote state locking, reusable modularization, and drift remediation.', 3, 3),
-  ('5eed0000-0000-0000-0000-00000000a204', 'SKL-FED-01', 'Modern Frontend (Next.js & React)', '5eed0000-0000-0000-0000-00000000d003', 'App Router, React Server Components (RSC), streaming SSR, accessible design systems, and client caching strategies.', 3, 4),
-  ('5eed0000-0000-0000-0000-00000000a205', 'SKL-FED-02', 'TypeScript & Type-Level Design', '5eed0000-0000-0000-0000-00000000d003', 'Strict compile-time type safety, conditional types, generic inference, and type-safe schema synchronization.', 4, 5),
-  ('5eed0000-0000-0000-0000-00000000a206', 'SKL-BED-01', 'Distributed Systems & Resilient Messaging', '5eed0000-0000-0000-0000-00000000d002', 'Saga patterns, idempotency keys, outbox transaction patterns, and distributed locking in distributed architectures.', 4, 6),
-  ('5eed0000-0000-0000-0000-00000000a207', 'SKL-BED-02', 'PostgreSQL & Relational Data Modeling', '5eed0000-0000-0000-0000-00000000d002', 'ACID transactions, Row-Level Security (RLS) policies, partial indices, EXPLAIN ANALYZE execution plan tuning.', 3, 7),
-  ('5eed0000-0000-0000-0000-00000000a208', 'SKL-SEC-01', 'Information Security & CISSP Principles', '5eed0000-0000-0000-0000-00000000d005', 'Security architecture, CISSP domains, OWASP Top 10 mitigation, OAuth2/OIDC token flows, cryptographic signature verification, and secret rotation.', 3, 8),
-  ('5eed0000-0000-0000-0000-00000000a209', 'SKL-OPS-02', 'CI/CD & GitOps Automation', '5eed0000-0000-0000-0000-00000000d004', 'Building automated container build pipelines, semantic versioning, artifact signing, and automated rollback triggers.', 3, 9),
-  ('5eed0000-0000-0000-0000-00000000a210', 'SKL-OPS-03', 'Observability & SRE (OpenTelemetry & Grafana)', '5eed0000-0000-0000-0000-00000000d004', 'SLO/SLI tracking, structured logging, distributed tracing with OpenTelemetry, and Prometheus alerting rules.', 3, 10),
-  ('5eed0000-0000-0000-0000-00000000a211', 'SKL-AI-01', 'Generative AI Systems & LLM Tooling', '5eed0000-0000-0000-0000-00000000d006', 'Prompt engineering, function calling, tool use schemas, local embedding index pipelines, and RAG architectures.', 2, 11),
-  ('5eed0000-0000-0000-0000-00000000a212', 'SKL-BED-03', 'API Design & Protocol Architecture (gRPC & REST)', '5eed0000-0000-0000-0000-00000000d002', 'Designing versioned API contracts, protobuf schemas, streaming RPCs, rate-limiting, and backwards-compatibility.', 4, 12),
-  ('5eed0000-0000-0000-0000-00000000a213', 'SKL-BED-04', 'System Architecture & Scalability Patterns', '5eed0000-0000-0000-0000-00000000d002', 'Designing event-driven backbones, caching strategies (Redis), data sharding, and fail-safe fallback policies.', 4, 13),
-  ('5eed0000-0000-0000-0000-00000000a214', 'SKL-LEA-01', 'Technical Mentorship & Code Standards', '5eed0000-0000-0000-0000-00000000d007', 'Conducting high-impact code reviews, facilitating technical architectural spikes, and mentoring junior engineers.', 3, 14),
-  ('5eed0000-0000-0000-0000-00000000a215', 'SKL-AI-02', 'Stream Processing & Real-time Data (Kafka)', '5eed0000-0000-0000-0000-00000000d006', 'Consumer group rebalancing, partition keys, compaction topics, and exactly-once processing semantics.', 2, 15),
-  ('5eed0000-0000-0000-0000-00000000a216', 'SKL-FED-03', 'Web Performance & Core Web Vitals Optimization', '5eed0000-0000-0000-0000-00000000d003', 'INP optimization, LCP resource budgeting, font loading optimization, bundle tree-shaking, and frame budgeting.', 3, 16)
-on conflict (code) do nothing;
+-- The canonical 9 skill_domains and 200 skills catalogue are seeded by migrations
+-- (20261126000001_my_skills_persistence.sql + 20261130000001_normalize_skills_catalog.sql
+--  + 20261130000002_curate_skills_catalog.sql),
+-- so seed.sql only inserts demo certificate links and member_skills rows.
 
 -- Link Skills to Certificates in Seed DB
 insert into public.skill_certificate_links (skill_id, certificate_id, proves_level)

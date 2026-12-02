@@ -5,6 +5,7 @@ import type { PendingSkillReview, SkillsWorkspaceData } from "@/features/skills/
 const getCurrentUser = vi.fn();
 const loadSkillsWorkspace = vi.fn<(...args: unknown[]) => Promise<SkillsWorkspaceData>>();
 const listPendingSkillReviews = vi.fn<(...args: unknown[]) => Promise<PendingSkillReview[]>>();
+const listSkillDirectoryMembers = vi.fn(async () => []);
 
 vi.mock("next/navigation", () => ({
   redirect: vi.fn((url: string) => {
@@ -20,6 +21,7 @@ vi.mock("@/features/auth/queries", () => ({
 vi.mock("@/features/skills/queries", () => ({
   loadSkillsWorkspace: (...args: unknown[]) => loadSkillsWorkspace(...args),
   listPendingSkillReviews: (...args: unknown[]) => listPendingSkillReviews(...args),
+  listSkillDirectoryMembers: () => listSkillDirectoryMembers(),
 }));
 
 vi.mock("@/features/skills/components/skills-realtime", () => ({
@@ -153,6 +155,7 @@ describe("SkillsPage server component", () => {
     expect(html).toContain("My skills");
     expect(html).toContain("Senior Software Engineer");
     expect(html).toContain("No skills rated yet");
+    expect(html).toContain("Start rating skills");
   });
 
   it("renders member profile header for manager viewing ?memberId=...", async () => {
