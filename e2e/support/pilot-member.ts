@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { fieldLabel } from "../helpers";
 import { closeToursWhenShown } from "./test";
-import { adminApi, deleteAccount } from "./accounts";
+import { adminApi, deleteAccount, markToursSeen } from "./accounts";
 import { signInAsSeedAdmin } from "./restore-seed";
 
 /**
@@ -57,6 +57,7 @@ export async function addPilotMember(fullName: string, email: string, teamId = T
 }
 
 export async function signInWithPilotPassword(page: Page, email: string) {
+  await markToursSeen(email);
   await closeToursWhenShown(page);
   await page.goto("/login");
   await page.getByLabel(fieldLabel("Email")).fill(email);
