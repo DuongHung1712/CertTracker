@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { closeToursWhenShown } from "./support/test";
 
 // Local Supabase seed only (supabase/seed.sql) — never a real credential.
 export const SEED_PASSWORD = "Password123!";
@@ -13,6 +14,7 @@ export function fieldLabel(text: string): RegExp {
 }
 
 export async function signIn(page: Page, email: string) {
+  await closeToursWhenShown(page);
   await page.goto("/login");
   await page.getByLabel(fieldLabel("Email")).fill(email);
   await page.getByLabel(fieldLabel("Password")).fill(SEED_PASSWORD);

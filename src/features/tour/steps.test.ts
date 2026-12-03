@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Role } from "@/components/status/labels";
-import { addCertificateTourSteps, dashboardTourSteps, myLearningTourSteps } from "@/features/tour/steps";
+import { addCertificateTourSteps, addLearningTourSteps, dashboardTourSteps, myLearningTourSteps, mySkillsTourSteps } from "@/features/tour/steps";
 
 describe("dashboardTourSteps", () => {
   it("returns personal and catalogue steps for a linked member", () => {
@@ -133,5 +133,65 @@ describe("addCertificateTourSteps", () => {
       (step) => step.selector === '[data-tour="record-certificate"]',
     );
     expect(picker?.description).toMatch(text);
+  });
+});
+
+describe("addLearningTourSteps", () => {
+  it("walks an exam item on one's own page", () => {
+    const steps = addLearningTourSteps({ goal: "exam", missing: "propose", memberPicker: false });
+    expect(steps.map((step) => step.selector)).toEqual([
+      '[data-tour="learning-goal"]',
+      '[data-tour="learning-exam"]',
+      '[data-tour="learning-course"]',
+      '[data-tour="learning-status"]',
+      '[data-tour="learning-planned"]',
+      '[data-tour="form-save"]',
+    ]);
+    expect(steps.find((step) => step.selector === '[data-tour="learning-course"]')?.description).toMatch(/self-study/i);
+  });
+
+  it("skips the exam for a course item and starts with the member picker on a team page", () => {
+    const steps = addLearningTourSteps({ goal: "course", missing: "catalogue", memberPicker: true });
+    expect(steps.map((step) => step.selector)).toEqual([
+      '[data-tour="learning-member"]',
+      '[data-tour="learning-goal"]',
+      '[data-tour="learning-course"]',
+      '[data-tour="learning-status"]',
+      '[data-tour="learning-planned"]',
+      '[data-tour="form-save"]',
+    ]);
+    expect(steps.find((step) => step.selector === '[data-tour="learning-course"]')?.description).toMatch(/add it in the catalogue/i);
+  });
+
+  it("ends by saying where the certificate goes once it is finished", () => {
+    const save = addLearningTourSteps({ goal: "exam", missing: "ask", memberPicker: false }).at(-1);
+    expect(save?.description).toMatch(/add its certificate/i);
+  });
+});
+
+describe("mySkillsTourSteps", () => {
+  it("covers rating and evidence once skills are rated", () => {
+    expect(mySkillsTourSteps(true).map((step) => step.selector)).toEqual([
+      '[data-tour="skills-summary"]',
+      '[data-tour="skills-level-guide"]',
+      '[data-tour="skills-rate"]',
+      '[data-tour="skills-quick-rate"]',
+      '[data-tour="skills-edit"]',
+      '[data-tour="skills-tour"]',
+    ]);
+  });
+
+  it("leaves out per-skill steps before anything is rated", () => {
+    expect(mySkillsTourSteps(false).map((step) => step.selector)).toEqual([
+      '[data-tour="skills-summary"]',
+      '[data-tour="skills-level-guide"]',
+      '[data-tour="skills-rate"]',
+      '[data-tour="skills-tour"]',
+    ]);
+  });
+
+  it("says Level 5 goes to a manager for review", () => {
+    const text = mySkillsTourSteps(true).map((step) => step.description).join(" ");
+    expect(text).toMatch(/level 5.*review/i);
   });
 });

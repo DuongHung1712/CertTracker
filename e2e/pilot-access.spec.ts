@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { EVIDENCE_TOO_LARGE_MESSAGE, EVIDENCE_WRONG_TYPE_MESSAGE, MAX_EVIDENCE_BYTES } from "../src/lib/storage/evidence";
 import { signIn } from "./helpers";
 import { inviteLink } from "./support/accounts";

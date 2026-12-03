@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(11);
 
 create function pg_temp.login_as(uid uuid) returns void language plpgsql as $$
 begin
@@ -56,6 +56,20 @@ select is(
   (select tours_seen from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
   array['dashboard', 'my-learning', 'add-certificate']::text[],
   'mark_tour_seen accepts the add-certificate form tour'
+);
+
+select public.mark_tour_seen('add-learning');
+select is(
+  (select tours_seen from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
+  array['dashboard', 'my-learning', 'add-certificate', 'add-learning']::text[],
+  'mark_tour_seen accepts the add-learning form tour'
+);
+
+select public.mark_tour_seen('my-skills');
+select is(
+  (select tours_seen from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
+  array['dashboard', 'my-learning', 'add-certificate', 'add-learning', 'my-skills']::text[],
+  'mark_tour_seen accepts the my-skills tour'
 );
 
 select throws_ok(

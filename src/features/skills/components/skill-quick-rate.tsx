@@ -40,6 +40,7 @@ export function SkillQuickRate({ skillName, currentLevel, onRate, className }: S
     <div
       ref={containerRef}
       role="radiogroup"
+      data-tour="skills-quick-rate"
       aria-label={`Your level for ${skillName}`}
       onKeyDown={handleKeyDown}
       className={cn("inline-flex items-center gap-1.5 sm:gap-1", className)}

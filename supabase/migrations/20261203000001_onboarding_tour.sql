@@ -11,7 +11,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  if p_tour not in ('dashboard', 'my-learning', 'add-certificate') then
+  if p_tour not in ('dashboard', 'my-learning', 'add-certificate', 'add-learning', 'my-skills') then
     raise exception 'unknown tour %', p_tour using errcode = '22023';
   end if;
 

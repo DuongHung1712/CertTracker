@@ -64,3 +64,24 @@ The user asked for steps inside the form too, for both the AI and the no-AI case
 - The (app) layout hands `tours_seen` to client components through `ToursSeenProvider` / `useTourSeen`; no provider counts as seen. `completeTour` now revalidates the whole layout.
 - `ProductTour` gains `keyboard` (off in the sheet: Esc would close the sheet too), `startDelayMs` (350 ms, waits for the slide-in before measuring) and `onClose` (ends a replay).
 - Clicking the dimmed overlay ends the tour (marked seen) and leaves the sheet open.
+
+### Add learning form
+
+The same pattern for the Add learning sheet (tour id `add-learning`, also accepted by `mark_tour_seen`):
+
+- Steps (`addLearningTourSteps({ goal, missing, memberPicker })`): member picker (team pages only) → An exam / A course → exam (exam goal only) → course (optional for an exam: self-study) → status → planned date → Save, which says the certificate is added from the row's menu once finished.
+- `FormSheet` takes a `headerAction` for the (?) and marks its Save button `data-tour="form-save"`.
+- Shared pieces in `src/features/tour/components/form-tour.tsx`: `useFormTour(tour, active)`, `FormTourButton`, `FormTour` (keys off, 350 ms start delay). `RecordSheet` uses them too.
+
+### My skills page
+
+A page tour on `/skills` (tour id `my-skills`), only on one's own profile where editing is allowed; a manager viewing someone else gets none.
+
+- Steps (`mySkillsTourSteps(hasRatedSkills)`): summary KPIs → Level guide → Rate skills (or Start rating skills when empty) → quick rate → Edit (evidence) → replay button. The quick rate and Edit steps need a rated skill on screen, so they are left out before anything is rated.
+- Header replay link "Skills page tour" (not "How to rate skills": it would also match the Rate skills button by name) (`/skills?tour=1`). `TourReplayButton` now takes the `target` data-tour id.
+- `SkillsView` mounts `ProductTour` only while it should run; the page decides (`isOwnProfile && canEdit && (not seen || ?tour=1)`).
+
+
+### E2E
+
+Fresh accounts (seed after `db reset`, pilot invitations) have seen no tour, so the overlay would block spec clicks. `e2e/support/test.ts` exports a `test` whose page closes any tour with × through `page.addLocatorHandler`; `signIn` and `signInWithPilotPassword` register the same handler for pages from `browser.newContext()`. Specs import `test`/`expect` from `./support/test`.

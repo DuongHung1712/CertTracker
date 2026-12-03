@@ -79,7 +79,7 @@ export default async function MePage({
           // The export is everything the caller's RLS shows; only for a Member is that exactly "my records".
           actions={
             <>
-              <TourReplayButton href="/me?tour=1" label="How to add a certificate" />
+              <TourReplayButton href="/me?tour=1" label="How to add a certificate" target="my-learning-tour" />
               {user.role === "member" && <ExportLinks />}
             </>
           }

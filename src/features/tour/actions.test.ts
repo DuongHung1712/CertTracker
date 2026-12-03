@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 describe("completeTour", () => {
-  it.each(["dashboard", "my-learning", "add-certificate"])(
+  it.each(["dashboard", "my-learning", "add-certificate", "add-learning", "my-skills"])(
     "marks %s seen and refreshes the app layout that hands out the seen list",
     async (tour) => {
       rpc.mockResolvedValue({ error: null });

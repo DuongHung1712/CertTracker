@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, CircleHelp, Info, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, Info, Sparkles } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -29,8 +29,7 @@ import { findProviderId, type CertificateSuggestion } from "@/features/records/a
 import { AiFileCard } from "@/features/records/components/ai-file-card";
 import { createRecord, deleteRecord, removeEvidence, updateRecord, uploadEvidence } from "@/features/records/actions";
 import { cn } from "@/lib/utils";
-import { ProductTour } from "@/features/tour/components/product-tour";
-import { useTourSeen } from "@/features/tour/components/tours-seen";
+import { FormTour, FormTourButton, useFormTour } from "@/features/tour/components/form-tour";
 import { addCertificateTourSteps } from "@/features/tour/steps";
 import type { CertificateChoice } from "@/features/records/certificate-course";
 import { CERTIFICATE_KIND_NOUN, type CertificateKind } from "@/features/certificates/schema";
@@ -430,11 +429,7 @@ export function RecordSheet({
 
   /** With the AI reader on, the file card at the top replaces the Evidence field at the bottom (adding only). */
   const aiCardShown = aiReaderEnabled && !editing;
-  const addTourSeen = useTourSeen("add-certificate");
-  const [tourReplay, setTourReplay] = useState(false);
-  // A replay ends with the sheet; reopening it does not start the guide again.
-  if (!open && tourReplay) setTourReplay(false);
-  const tourRunning = open && !editing && (!addTourSeen || tourReplay);
+  const formTour = useFormTour("add-certificate", open && !editing);
   const tourSteps = useMemo(
     () => addCertificateTourSteps(aiCardShown, canAddToCatalogue ? "catalogue" : canPropose ? "propose" : "ask"),
     [aiCardShown, canAddToCatalogue, canPropose],
@@ -776,29 +771,9 @@ export function RecordSheet({
       <SheetContent className="flex w-full flex-col data-[side=right]:w-full sm:max-w-md">
         <SheetHeader className="flex-row items-center gap-1">
           <SheetTitle className="text-section-title">{recordSheetTitle(!!editing)}</SheetTitle>
-          {!editing && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="How to fill this form"
-              title="How to fill this form"
-              onClick={() => setTourReplay(true)}
-            >
-              <CircleHelp aria-hidden="true" />
-            </Button>
-          )}
+          {!editing && <FormTourButton onClick={formTour.replay} />}
         </SheetHeader>
-        {tourRunning && (
-          <ProductTour
-            tour="add-certificate"
-            steps={tourSteps}
-            autoStart
-            keyboard={false}
-            startDelayMs={350}
-            onClose={() => setTourReplay(false)}
-          />
-        )}
+        {formTour.running && <FormTour tour="add-certificate" steps={tourSteps} onClose={formTour.end} />}
         <form
           noValidate
           className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain scroll-pb-20 px-4"

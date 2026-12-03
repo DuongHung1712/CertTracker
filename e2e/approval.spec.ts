@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { fieldLabel, signIn } from "./helpers";
 import { recordRow } from "./support/pilot-member";
 import { signInAsSeedAdmin, signInAsSeedUser } from "./support/restore-seed";
