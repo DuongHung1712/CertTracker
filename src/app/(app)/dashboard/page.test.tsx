@@ -17,9 +17,16 @@ vi.mock("next/navigation", () => ({
   }),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
-// The page reads the guide cookies. Any query this test does not mock reaches the Supabase client: it must fail at once (as outside a
+const productTourSpy = vi.fn();
+
+// Any query this test does not mock reaches the Supabase client: it must fail at once (as outside a
 // request) and not try the network, or the page waits for it until the test times out.
-vi.mock("next/headers", () => ({ cookies: async () => ({ has: () => false }) }));
+vi.mock("@/features/tour/components/product-tour", () => ({
+  ProductTour: (props: { role: string; hasMember: boolean; autoStart: boolean }) => {
+    productTourSpy(props);
+    return null;
+  },
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => {
     throw new Error("no request scope in this test");
@@ -105,8 +112,8 @@ const RANKING: RankingRow[] = [
 
 const fail = () => Promise.reject(new Error("boom"));
 
-async function renderPage(): Promise<string> {
-  return renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
+async function renderPage(searchParams: { tour?: string | string[] } = {}): Promise<string> {
+  return renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
 /** Markup from `<section aria-label="title">` to the end of the page (sections render in a fixed order). */
@@ -120,7 +127,14 @@ const textOf = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/\s+/
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  getCurrentUser.mockResolvedValue({ id: "u1", email: "admin@certtracker.test", role: "admin", memberId: null });
+  productTourSpy.mockClear();
+  getCurrentUser.mockResolvedValue({
+    id: "u1",
+    email: "admin@certtracker.test",
+    role: "admin",
+    memberId: null,
+    onboardingCompleted: true,
+  });
   getDashboardKpis.mockResolvedValue(KPIS);
   getBreakdown.mockImplementation(async (dimension) => ROWS[dimension]);
   getRanking.mockResolvedValue(RANKING);
@@ -185,7 +199,13 @@ describe("DashboardPage error isolation (admin)", () => {
 
 describe("DashboardPage (manager)", () => {
   beforeEach(() => {
-    getCurrentUser.mockResolvedValue({ id: "u2", email: "manager@certtracker.test", role: "manager", memberId: null });
+    getCurrentUser.mockResolvedValue({
+      id: "u2",
+      email: "manager@certtracker.test",
+      role: "manager",
+      memberId: null,
+      onboardingCompleted: true,
+    });
     getRanking.mockClear();
   });
 
@@ -196,5 +216,41 @@ describe("DashboardPage (manager)", () => {
     expect(html).not.toContain("Ranked Person");
     // The anonymous org totals were removed from the manager dashboard.
     expect(html).not.toContain("Across the department");
+  });
+});
+
+describe("DashboardPage product tour autoStart", () => {
+  it("passes autoStart=false when onboarding is completed and ?tour=1 is absent", async () => {
+    await renderPage();
+    expect(productTourSpy).toHaveBeenCalledWith({
+      role: "admin",
+      hasMember: false,
+      autoStart: false,
+    });
+  });
+
+  it("passes autoStart=true when onboarding is not completed", async () => {
+    getCurrentUser.mockResolvedValue({
+      id: "u1",
+      email: "admin@certtracker.test",
+      role: "admin",
+      memberId: null,
+      onboardingCompleted: false,
+    });
+    await renderPage();
+    expect(productTourSpy).toHaveBeenCalledWith({
+      role: "admin",
+      hasMember: false,
+      autoStart: true,
+    });
+  });
+
+  it("passes autoStart=true when ?tour=1 is present even after onboarding completed", async () => {
+    await renderPage({ tour: "1" });
+    expect(productTourSpy).toHaveBeenCalledWith({
+      role: "admin",
+      hasMember: false,
+      autoStart: true,
+    });
   });
 });

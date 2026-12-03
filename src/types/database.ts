@@ -731,6 +731,7 @@ export type Database = {
         Row: {
           created_at: string
           member_id: string | null
+          onboarding_completed_at: string | null
           role: Database["public"]["Enums"]["user_role"]
           updated_at: string
           user_id: string
@@ -738,6 +739,7 @@ export type Database = {
         Insert: {
           created_at?: string
           member_id?: string | null
+          onboarding_completed_at?: string | null
           role?: Database["public"]["Enums"]["user_role"]
           updated_at?: string
           user_id: string
@@ -745,6 +747,7 @@ export type Database = {
         Update: {
           created_at?: string
           member_id?: string | null
+          onboarding_completed_at?: string | null
           role?: Database["public"]["Enums"]["user_role"]
           updated_at?: string
           user_id?: string
@@ -1313,6 +1316,7 @@ export type Database = {
         }[]
       }
       commit_import: { Args: { p_batch_id: string }; Returns: Json }
+      complete_onboarding: { Args: never; Returns: undefined }
       copy_courses_to_certificates: { Args: never; Returns: undefined }
       counted_approval: {
         Args: { r: Database["public"]["Tables"]["training_records"]["Row"] }

@@ -267,6 +267,116 @@ input:-webkit-autofill:focus {
   caret-color: var(--foreground);
 }
 
+/* --------------------------------------------------------------------------
+   Product tour popover (driver.js) — themed via semantic design tokens so it
+   matches Classic, Vault, and Nordic across both light and dark modes.
+   Prefixing with `html` ensures higher specificity than driver.css regardless
+   of chunk load order.
+   -------------------------------------------------------------------------- */
+html .driver-popover {
+  font-family: var(--font-sans);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+html .driver-popover-title {
+  font-size: var(--text-section-title);
+  line-height: var(--text-section-title--line-height);
+  font-weight: var(--text-section-title--font-weight);
+  color: var(--popover-foreground);
+}
+
+html .driver-popover-description {
+  font-size: var(--text-body);
+  line-height: var(--text-body--line-height);
+  color: var(--muted-foreground);
+}
+
+html .driver-popover-progress-text {
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  color: var(--muted-foreground);
+}
+
+html .driver-popover-close-btn {
+  color: var(--muted-foreground);
+}
+
+html .driver-popover-close-btn:hover,
+html .driver-popover-close-btn:focus-visible {
+  color: var(--popover-foreground);
+}
+
+html .driver-popover-footer button,
+html .driver-popover-footer-btn {
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  line-height: var(--text-caption--line-height);
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background-color: var(--secondary);
+  color: var(--secondary-foreground);
+  text-shadow: none;
+}
+
+html .driver-popover-footer button:hover,
+html .driver-popover-footer-btn:hover {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+}
+
+html .driver-popover-footer button:focus-visible,
+html .driver-popover-footer-btn:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+html .driver-popover-footer .driver-popover-next-btn,
+html .driver-popover-footer .driver-popover-done-btn {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+html .driver-popover-footer .driver-popover-next-btn:hover,
+html .driver-popover-footer .driver-popover-done-btn:hover {
+  background-color: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--primary-foreground);
+}
+
+html .driver-popover-footer .driver-popover-skip-btn {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--muted-foreground);
+}
+
+html .driver-popover-footer .driver-popover-skip-btn:hover {
+  background-color: var(--secondary);
+  color: var(--foreground);
+}
+
+html .driver-popover-arrow-side-left {
+  border-left-color: var(--popover);
+}
+
+html .driver-popover-arrow-side-right {
+  border-right-color: var(--popover);
+}
+
+html .driver-popover-arrow-side-top {
+  border-top-color: var(--popover);
+}
+
+html .driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--popover);
+}
+
 /* ==========================================================================
    MULTI-STYLE THEME SYSTEM: Classic Swiss, Credential Vault & Nordic Heritage
    Dual-axis theme engine: Color Mode (Light / Dark / System) × Visual Style (classic / vault / nordic)
