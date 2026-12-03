@@ -1,20 +1,27 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { tourIdSchema } from "@/features/tour/schema";
 import { err, ok, type Result } from "@/lib/result";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * Marks the signed-in user's onboarding tour as completed via the
- * `complete_onboarding` SECURITY DEFINER RPC (idempotent; preserves the first timestamp).
+ * Marks a product tour as seen for the signed-in user via the `mark_tour_seen`
+ * SECURITY DEFINER RPC (idempotent).
  */
-export async function completeOnboarding(): Promise<Result<null>> {
+export async function completeTour(tour: unknown): Promise<Result<null>> {
+  const parsed = tourIdSchema.safeParse(tour);
+  if (!parsed.success) {
+    return err("Unknown tour.");
+  }
+
   const supabase = await createClient();
-  const { error } = await supabase.rpc("complete_onboarding");
+  const { error } = await supabase.rpc("mark_tour_seen", { p_tour: parsed.data });
   if (error) {
     return err("Could not save the tour status.");
   }
-  // The cached dashboard still has autoStart=true; drop it so Back does not replay the tour.
-  revalidatePath("/dashboard");
+
+  // The (app) layout hands the seen list to every page and form; cached copies would replay the tour.
+  revalidatePath("/", "layout");
   return ok(null);
 }

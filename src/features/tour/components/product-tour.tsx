@@ -2,18 +2,18 @@
 
 import "driver.js/dist/driver.css";
 import { driver, type Driver, type DriveStep } from "driver.js";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
-import type { Role } from "@/components/status/labels";
-import { completeOnboarding } from "@/features/tour/actions";
-import { tourSteps } from "@/features/tour/steps";
+import { completeTour } from "@/features/tour/actions";
+import type { TourId } from "@/features/tour/schema";
+import type { TourStep } from "@/features/tour/steps";
 
 function isElementVisible(el: Element): boolean {
   return el.getClientRects().length > 0;
 }
 
-function buildDriverSteps(role: Role, hasMember: boolean): DriveStep[] {
-  return tourSteps(role, hasMember).map((step) => {
+function buildDriverSteps(steps: TourStep[]): DriveStep[] {
+  return steps.map((step) => {
     const el = document.querySelector(step.selector);
     const popover = {
       title: step.title,
@@ -27,32 +27,53 @@ function buildDriverSteps(role: Role, hasMember: boolean): DriveStep[] {
       };
     }
 
-    // Missing or hidden targets (e.g. closed mobile sidebar) render centred.
+    // Missing or hidden targets (e.g. closed mobile sidebar or inactive tab) render centred.
     return { popover };
   });
 }
 
 /**
- * Guided product tour on `/dashboard`. Auto-starts on first sign-in or when
- * `?tour=1` is present, and marks onboarding completed when closed.
+ * Guided product tour. Auto-starts when `autoStart` is true (first visit or
+ * `?tour=1`), marks `tour` seen when closed, and strips `?tour=1` from the URL.
  */
 export function ProductTour({
-  role,
-  hasMember,
+  tour,
+  steps,
   autoStart,
+  keyboard = true,
+  startDelayMs = 0,
+  onClose,
 }: {
-  role: Role;
-  hasMember: boolean;
+  tour: TourId;
+  steps: TourStep[];
   autoStart: boolean;
+  /** Arrow keys and Esc; off inside a sheet, where Esc would close the sheet too. */
+  keyboard?: boolean;
+  /** Wait for an opening sheet to finish sliding in before measuring targets. */
+  startDelayMs?: number;
+  /** Called when the user ends the tour (Done, Skip, close), not when the host unmounts. */
+  onClose?: () => void;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const startedRef = useRef(false);
   const driverRef = useRef<Driver | null>(null);
   const unmountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unmountingRef = useRef(false);
+  const startTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   const hasTourParam = searchParams.get("tour") === "1";
+  // Closing a replay drops only `tour`; the rest (e.g. ?tab=learning) stays.
+  const restQuery = (() => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("tour");
+    return params.toString();
+  })();
 
   useEffect(() => {
     if (unmountTimerRef.current !== null) {
@@ -61,13 +82,30 @@ export function ProductTour({
     }
     unmountingRef.current = false;
 
+    // Every run returns this cleanup: a re-render with new props (realtime refresh) must not leave
+    // the running tour without one, or leaving the page would keep its overlay on screen.
+    // Destroy is deferred so React StrictMode's synchronous remount cancels it without
+    // killing the tour or marking it seen.
+    const scheduleDestroy = () => {
+      unmountTimerRef.current = setTimeout(() => {
+        unmountingRef.current = true;
+        if (startTimerRef.current !== null) {
+          clearTimeout(startTimerRef.current);
+          startTimerRef.current = null;
+        }
+        driverRef.current?.destroy();
+        driverRef.current = null;
+        startedRef.current = false;
+      }, 0);
+    };
+
     if (!autoStart) {
       startedRef.current = false;
-      return;
+      return scheduleDestroy;
     }
 
     if (startedRef.current) {
-      return;
+      return scheduleDestroy;
     }
     startedRef.current = true;
 
@@ -75,54 +113,57 @@ export function ProductTour({
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    const driverObj = driver({
-      steps: buildDriverSteps(role, hasMember),
-      showProgress: true,
-      animate: !prefersReducedMotion,
-      // A click on a highlighted nav link would leave the page and end the tour unsaved.
-      disableActiveInteraction: true,
-      nextBtnText: "Next",
-      prevBtnText: "Back",
-      doneBtnText: "Done",
-      onPopoverRender: (popover, { driver: instance }) => {
-        popover.title.setAttribute("aria-live", "polite");
-        if (!popover.footerButtons.querySelector(".driver-popover-skip-btn")) {
-          const skipBtn = document.createElement("button");
-          skipBtn.type = "button";
-          skipBtn.className = "driver-popover-footer-btn driver-popover-skip-btn";
-          skipBtn.textContent = "Skip tour";
-          skipBtn.addEventListener("click", () => {
-            instance.destroy();
-          });
-          popover.footerButtons.prepend(skipBtn);
-        }
-      },
-      onDestroyed: () => {
-        driverRef.current = null;
-        startedRef.current = false;
-        if (unmountingRef.current) return;
+    const start = () => {
+      startTimerRef.current = null;
+      const driverObj = driver({
+        steps: buildDriverSteps(steps),
+        showProgress: true,
+        animate: !prefersReducedMotion,
+        // A click on a highlighted nav link would leave the page and end the tour unsaved.
+        disableActiveInteraction: true,
+        allowKeyboardControl: keyboard,
+        nextBtnText: "Next",
+        prevBtnText: "Back",
+        doneBtnText: "Done",
+        onPopoverRender: (popover, { driver: instance }) => {
+          popover.title.setAttribute("aria-live", "polite");
+          // The last step already ends with Done; a Skip beside it would be a second way to say the same.
+          if (!instance.isLastStep() && !popover.footerButtons.querySelector(".driver-popover-skip-btn")) {
+            const skipBtn = document.createElement("button");
+            skipBtn.type = "button";
+            skipBtn.className = "driver-popover-footer-btn driver-popover-skip-btn";
+            skipBtn.textContent = "Skip tour";
+            skipBtn.addEventListener("click", () => {
+              instance.destroy();
+            });
+            popover.footerButtons.prepend(skipBtn);
+          }
+        },
+        onDestroyed: () => {
+          driverRef.current = null;
+          startedRef.current = false;
+          if (unmountingRef.current) return;
 
-        void completeOnboarding();
-        if (hasTourParam) {
-          router.replace("/dashboard", { scroll: false });
-        }
-      },
-    });
+          void completeTour(tour);
+          onCloseRef.current?.();
+          if (hasTourParam) {
+            router.replace(restQuery ? `${pathname}?${restQuery}` : pathname, { scroll: false });
+          }
+        },
+      });
 
-    driverRef.current = driverObj;
-    driverObj.drive();
-
-    return () => {
-      // Defer destroy so React StrictMode's synchronous remount cancels it
-      // without killing the tour or prematurely marking onboarding complete.
-      unmountTimerRef.current = setTimeout(() => {
-        unmountingRef.current = true;
-        driverRef.current?.destroy();
-        driverRef.current = null;
-        startedRef.current = false;
-      }, 0);
+      driverRef.current = driverObj;
+      driverObj.drive();
     };
-  }, [autoStart, role, hasMember, hasTourParam, router]);
+
+    if (startDelayMs > 0) {
+      startTimerRef.current = setTimeout(start, startDelayMs);
+    } else {
+      start();
+    }
+
+    return scheduleDestroy;
+  }, [autoStart, tour, steps, hasTourParam, restQuery, pathname, router, keyboard, startDelayMs]);
 
   return null;
 }

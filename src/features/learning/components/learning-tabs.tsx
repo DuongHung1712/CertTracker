@@ -38,8 +38,8 @@ export function LearningTabs({
   return (
     <Tabs value={tab} onValueChange={(value) => change(value as LearningTab)}>
       <TabsList>
-        <TabsTrigger value="certificates">{certificatesCount === undefined ? "Certificates" : `Certificates (${certificatesCount})`}</TabsTrigger>
-        <TabsTrigger value="learning">{learningCount === undefined ? "Learning" : `Learning (${learningCount})`}</TabsTrigger>
+        <TabsTrigger value="certificates" data-tour="tab-certificates">{certificatesCount === undefined ? "Certificates" : `Certificates (${certificatesCount})`}</TabsTrigger>
+        <TabsTrigger value="learning" data-tour="tab-learning">{learningCount === undefined ? "Learning" : `Learning (${learningCount})`}</TabsTrigger>
       </TabsList>
       <TabsContent value="certificates" className="pt-2">
         {certificates}

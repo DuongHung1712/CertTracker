@@ -330,6 +330,12 @@ html .driver-popover-footer-btn:hover {
   color: var(--accent-foreground);
 }
 
+/* Our button rules above outrank driver.css, so restate its disabled look (Back on step 1). */
+html .driver-popover-footer .driver-popover-btn-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 html .driver-popover-footer button:focus-visible,
 html .driver-popover-footer-btn:focus-visible {
   outline: 2px solid var(--ring);

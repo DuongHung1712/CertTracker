@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(6);
+select plan(9);
 
 create function pg_temp.login_as(uid uuid) returns void language plpgsql as $$
 begin
@@ -24,38 +24,47 @@ update public.profiles set role = 'member' where user_id in (
   '42a00000-0000-0000-0000-000000000002'
 );
 
-select has_column('public', 'profiles', 'onboarding_completed_at', 'profiles has onboarding_completed_at column');
+select has_column('public', 'profiles', 'tours_seen', 'profiles has tours_seen column');
+select hasnt_column('public', 'profiles', 'onboarding_completed_at', 'profiles no longer has onboarding_completed_at');
 
 select pg_temp.login_as('42a00000-0000-0000-0000-000000000001');
-select public.complete_onboarding();
-select isnt(
-  (select onboarding_completed_at from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
-  null,
-  'complete_onboarding sets onboarding_completed_at for caller'
+select public.mark_tour_seen('dashboard');
+select is(
+  (select tours_seen from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
+  array['dashboard']::text[],
+  'mark_tour_seen appends tour id for caller'
 );
 
 select pg_temp.logout();
 select is(
-  (select onboarding_completed_at from public.profiles where user_id = '42a00000-0000-0000-0000-000000000002'),
-  null,
-  'other user onboarding_completed_at remains null'
+  (select tours_seen from public.profiles where user_id = '42a00000-0000-0000-0000-000000000002'),
+  '{}'::text[],
+  'other user tours_seen remains empty'
 );
 
-create temp table first_stamp as
-  select onboarding_completed_at as ts
-  from public.profiles
-  where user_id = '42a00000-0000-0000-0000-000000000001';
-
 select pg_temp.login_as('42a00000-0000-0000-0000-000000000001');
-select public.complete_onboarding();
-select pg_temp.logout();
+select public.mark_tour_seen('dashboard');
+select public.mark_tour_seen('my-learning');
 select is(
-  (select onboarding_completed_at from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
-  (select ts from first_stamp),
-  'second call preserves the first timestamp'
+  (select tours_seen from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
+  array['dashboard', 'my-learning']::text[],
+  'mark_tour_seen is idempotent and records each tour separately'
 );
 
-select pg_temp.login_as('42a00000-0000-0000-0000-000000000001');
+select public.mark_tour_seen('add-certificate');
+select is(
+  (select tours_seen from public.profiles where user_id = '42a00000-0000-0000-0000-000000000001'),
+  array['dashboard', 'my-learning', 'add-certificate']::text[],
+  'mark_tour_seen accepts the add-certificate form tour'
+);
+
+select throws_ok(
+  $$select public.mark_tour_seen('nope')$$,
+  '22023',
+  null,
+  'mark_tour_seen rejects unknown tour id'
+);
+
 select results_eq(
   $q$with u as (update public.profiles set role = 'admin' where user_id = '42a00000-0000-0000-0000-000000000001' returning 1) select count(*)::int from u$q$,
   $e$values (0)$e$,
@@ -64,7 +73,12 @@ select results_eq(
 
 select pg_temp.logout();
 set local role anon;
-select throws_ok('select public.complete_onboarding()', '42501', null, 'anon cannot execute complete_onboarding');
+select throws_ok(
+  $$select public.mark_tour_seen('dashboard')$$,
+  '42501',
+  null,
+  'anon cannot execute mark_tour_seen'
+);
 reset role;
 
 select * from finish();

@@ -22,7 +22,7 @@ const productTourSpy = vi.fn();
 // Any query this test does not mock reaches the Supabase client: it must fail at once (as outside a
 // request) and not try the network, or the page waits for it until the test times out.
 vi.mock("@/features/tour/components/product-tour", () => ({
-  ProductTour: (props: { role: string; hasMember: boolean; autoStart: boolean }) => {
+  ProductTour: (props: { tour: string; steps: unknown[]; autoStart: boolean }) => {
     productTourSpy(props);
     return null;
   },
@@ -133,7 +133,7 @@ beforeEach(() => {
     email: "admin@certtracker.test",
     role: "admin",
     memberId: null,
-    onboardingCompleted: true,
+    toursSeen: ["dashboard"],
   });
   getDashboardKpis.mockResolvedValue(KPIS);
   getBreakdown.mockImplementation(async (dimension) => ROWS[dimension]);
@@ -204,7 +204,7 @@ describe("DashboardPage (manager)", () => {
       email: "manager@certtracker.test",
       role: "manager",
       memberId: null,
-      onboardingCompleted: true,
+      toursSeen: ["dashboard"],
     });
     getRanking.mockClear();
   });
@@ -220,36 +220,36 @@ describe("DashboardPage (manager)", () => {
 });
 
 describe("DashboardPage product tour autoStart", () => {
-  it("passes autoStart=false when onboarding is completed and ?tour=1 is absent", async () => {
+  it("passes tour='dashboard' and autoStart=false when dashboard is in toursSeen and ?tour=1 is absent", async () => {
     await renderPage();
     expect(productTourSpy).toHaveBeenCalledWith({
-      role: "admin",
-      hasMember: false,
+      tour: "dashboard",
+      steps: expect.any(Array),
       autoStart: false,
     });
   });
 
-  it("passes autoStart=true when onboarding is not completed", async () => {
+  it("passes autoStart=true when only another tour has been seen", async () => {
     getCurrentUser.mockResolvedValue({
       id: "u1",
       email: "admin@certtracker.test",
       role: "admin",
       memberId: null,
-      onboardingCompleted: false,
+      toursSeen: ["my-learning"],
     });
     await renderPage();
     expect(productTourSpy).toHaveBeenCalledWith({
-      role: "admin",
-      hasMember: false,
+      tour: "dashboard",
+      steps: expect.any(Array),
       autoStart: true,
     });
   });
 
-  it("passes autoStart=true when ?tour=1 is present even after onboarding completed", async () => {
+  it("passes autoStart=true when ?tour=1 is present even after dashboard tour was seen", async () => {
     await renderPage({ tour: "1" });
     expect(productTourSpy).toHaveBeenCalledWith({
-      role: "admin",
-      hasMember: false,
+      tour: "dashboard",
+      steps: expect.any(Array),
       autoStart: true,
     });
   });

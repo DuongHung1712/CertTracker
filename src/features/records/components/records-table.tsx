@@ -608,6 +608,7 @@ export function RecordsTable({
         )}
         <Button
           className="ml-auto"
+          data-tour="add-certificate"
           disabled={(certificateOptions.length === 0 && !canPropose) || (isTeam && memberOptions.length === 0)}
           onClick={() => {
             setEditingId(null);

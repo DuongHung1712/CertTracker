@@ -11,6 +11,7 @@ import {
   loadMemberDashboard,
 } from "@/features/dashboard/load";
 import { ProductTour } from "@/features/tour/components/product-tour";
+import { dashboardTourSteps } from "@/features/tour/steps";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ tour?: string | string[] }> }) {
   const user = await getCurrentUser();
@@ -20,9 +21,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const forceTour = (Array.isArray(tour) ? tour[0] : tour) === "1";
   const tourNode = (
     <ProductTour
-      role={user.role}
-      hasMember={user.memberId != null}
-      autoStart={!user.onboardingCompleted || forceTour}
+      tour="dashboard"
+      steps={dashboardTourSteps(user.role, user.memberId != null)}
+      autoStart={!user.toursSeen.includes("dashboard") || forceTour}
     />
   );
 

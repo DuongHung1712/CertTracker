@@ -52,7 +52,9 @@ describe("RecordsTable kind filter", () => {
     expect(screen.getByRole("columnheader", { name: "Certificate" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Issued date" })).toBeTruthy();
     await userEvent.click(screen.getByRole("tab", { name: "Course certificates (2)" }));
-    expect(screen.getByRole("button", { name: "Add certificate" })).toBeTruthy();
+    const addButton = screen.getByRole("button", { name: "Add certificate" });
+    expect(addButton).toBeTruthy();
+    expect(addButton.getAttribute("data-tour")).toBe("add-certificate");
     expect(screen.getByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeTruthy();
   });
 

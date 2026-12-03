@@ -3,13 +3,28 @@ import { StrictMode } from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProductTour } from "@/features/tour/components/product-tour";
+import type { TourStep } from "@/features/tour/steps";
 
 type MockDriverConfig = {
   steps?: Array<{ element?: string; popover?: { title?: string; description?: string } }>;
   animate?: boolean;
   disableActiveInteraction?: boolean;
+  allowKeyboardControl?: boolean;
   onDestroyed?: () => void;
+  onPopoverRender?: (
+    popover: { title: HTMLElement; footerButtons: HTMLElement },
+    opts: { driver: { destroy: () => void; isLastStep: () => boolean } },
+  ) => void;
 };
+
+function renderPopover(isLastStep: boolean): HTMLElement {
+  const footerButtons = document.createElement("div");
+  capturedConfig?.onPopoverRender?.(
+    { title: document.createElement("header"), footerButtons },
+    { driver: { destroy, isLastStep: () => isLastStep } },
+  );
+  return footerButtons;
+}
 
 const drive = vi.fn();
 const destroy = vi.fn();
@@ -24,17 +39,25 @@ vi.mock("driver.js", () => ({
 }));
 vi.mock("driver.js/dist/driver.css", () => ({}));
 
-const completeOnboarding = vi.fn();
+const completeTour = vi.fn();
 vi.mock("@/features/tour/actions", () => ({
-  completeOnboarding: () => completeOnboarding(),
+  completeTour: (tour: string) => completeTour(tour),
 }));
 
 const replace = vi.fn();
 let mockSearch = "";
+let mockPathname = "/me";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace }),
+  usePathname: () => mockPathname,
   useSearchParams: () => new URLSearchParams(mockSearch),
 }));
+
+const SAMPLE_STEPS: TourStep[] = [
+  { selector: "#main-content", title: "Step 1", description: "Visible target" },
+  { selector: '[data-tour="hidden-target"]', title: "Step 2", description: "Hidden target" },
+  { selector: '[data-tour="missing-target"]', title: "Step 3", description: "Missing target" },
+];
 
 function setupMatchMedia(reducedMotion = false) {
   Object.defineProperty(window, "matchMedia", {
@@ -68,7 +91,8 @@ describe("ProductTour", () => {
     vi.clearAllMocks();
     capturedConfig = undefined;
     mockSearch = "";
-    completeOnboarding.mockResolvedValue({ ok: true, data: null });
+    mockPathname = "/me";
+    completeTour.mockResolvedValue({ ok: true, data: null });
     setupMatchMedia(false);
     document.body.innerHTML = "";
   });
@@ -79,7 +103,7 @@ describe("ProductTour", () => {
   });
 
   it("does not initialize driver when autoStart is false", () => {
-    render(<ProductTour role="member" hasMember={true} autoStart={false} />);
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={false} />);
     expect(driverMock).not.toHaveBeenCalled();
     expect(drive).not.toHaveBeenCalled();
   });
@@ -90,12 +114,12 @@ describe("ProductTour", () => {
     makeVisible(main);
     document.body.appendChild(main);
 
-    const hiddenNav = document.createElement("a");
-    hiddenNav.setAttribute("data-tour", "nav-/me");
-    // In jsdom, getClientRects() is empty by default, simulating a closed mobile sidebar.
-    document.body.appendChild(hiddenNav);
+    const hiddenTarget = document.createElement("div");
+    hiddenTarget.setAttribute("data-tour", "hidden-target");
+    // In jsdom, getClientRects() is empty by default, simulating a hidden target.
+    document.body.appendChild(hiddenTarget);
 
-    render(<ProductTour role="member" hasMember={true} autoStart={true} />);
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
 
     expect(driverMock).toHaveBeenCalledTimes(1);
     expect(drive).toHaveBeenCalledTimes(1);
@@ -108,19 +132,21 @@ describe("ProductTour", () => {
     expect("element" in (steps[2] ?? {})).toBe(false);
   });
 
-  it("calls completeOnboarding once and strips ?tour=1 on destroy", () => {
+  it("calls completeTour with its tour id and strips ?tour=1 on the current pathname on destroy", () => {
+    mockPathname = "/me";
     mockSearch = "tour=1";
-    render(<ProductTour role="member" hasMember={true} autoStart={true} />);
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
 
     capturedConfig?.onDestroyed?.();
 
-    expect(completeOnboarding).toHaveBeenCalledTimes(1);
-    expect(replace).toHaveBeenCalledWith("/dashboard", { scroll: false });
+    expect(completeTour).toHaveBeenCalledTimes(1);
+    expect(completeTour).toHaveBeenCalledWith("my-learning");
+    expect(replace).toHaveBeenCalledWith("/me", { scroll: false });
   });
 
-  it("does not throw or restart when completeOnboarding returns an error", async () => {
-    completeOnboarding.mockResolvedValue({ ok: false, error: "offline" });
-    render(<ProductTour role="member" hasMember={true} autoStart={true} />);
+  it("does not throw or restart when completeTour returns an error", async () => {
+    completeTour.mockResolvedValue({ ok: false, error: "offline" });
+    render(<ProductTour tour="dashboard" steps={SAMPLE_STEPS} autoStart={true} />);
 
     expect(() => capturedConfig?.onDestroyed?.()).not.toThrow();
     await Promise.resolve();
@@ -130,7 +156,7 @@ describe("ProductTour", () => {
   it("starts only once under React StrictMode", () => {
     render(
       <StrictMode>
-        <ProductTour role="member" hasMember={true} autoStart={true} />
+        <ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />
       </StrictMode>,
     );
 
@@ -138,14 +164,137 @@ describe("ProductTour", () => {
   });
 
   it("blocks clicks on the highlighted element so the tour cannot be left half-way", () => {
-    render(<ProductTour role="member" hasMember={true} autoStart={true} />);
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
 
     expect(capturedConfig?.disableActiveInteraction).toBe(true);
   });
 
+  it("destroys the running tour on unmount even after a re-render with new props", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender, unmount } = render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
+      // A realtime refresh hands the page a new (equal) steps array while the tour runs.
+      rerender(<ProductTour tour="my-learning" steps={[...SAMPLE_STEPS]} autoStart={true} />);
+      vi.runAllTimers();
+      expect(destroy).not.toHaveBeenCalled();
+      expect(drive).toHaveBeenCalledTimes(1);
+
+      unmount();
+      vi.runAllTimers();
+      expect(destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops only ?tour=1 on close and keeps the other query params", () => {
+    mockSearch = "tab=learning&tour=1";
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
+
+    capturedConfig?.onDestroyed?.();
+
+    expect(replace).toHaveBeenCalledWith("/me?tab=learning", { scroll: false });
+  });
+
+  it("offers Skip tour on every step but the last, where Done already ends it", () => {
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
+
+    const middle = renderPopover(false);
+    expect(middle.querySelector(".driver-popover-skip-btn")?.textContent).toBe("Skip tour");
+    (middle.querySelector(".driver-popover-skip-btn") as HTMLButtonElement).click();
+    expect(destroy).toHaveBeenCalledTimes(1);
+
+    expect(renderPopover(true).querySelector(".driver-popover-skip-btn")).toBeNull();
+  });
+
+  it("turns keyboard control off when asked (Esc would also close a surrounding sheet)", () => {
+    render(<ProductTour tour="add-certificate" steps={SAMPLE_STEPS} autoStart={true} keyboard={false} />);
+    expect(capturedConfig?.allowKeyboardControl).toBe(false);
+  });
+
+  it("keeps keyboard control on by default", () => {
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
+    expect(capturedConfig?.allowKeyboardControl).toBe(true);
+  });
+
+  it("waits startDelayMs before reading targets and starting, so an opening sheet has settled", () => {
+    vi.useFakeTimers();
+    try {
+      render(<ProductTour tour="add-certificate" steps={SAMPLE_STEPS} autoStart={true} startDelayMs={300} />);
+      expect(drive).not.toHaveBeenCalled();
+
+      const main = document.createElement("main");
+      main.id = "main-content";
+      makeVisible(main);
+      document.body.appendChild(main);
+      vi.advanceTimersByTime(300);
+
+      expect(drive).toHaveBeenCalledTimes(1);
+      expect(capturedConfig?.steps?.[0]).toMatchObject({ element: "#main-content" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never starts a delayed tour whose host unmounted first", () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(
+        <StrictMode>
+          <ProductTour tour="add-certificate" steps={SAMPLE_STEPS} autoStart={true} startDelayMs={300} />
+        </StrictMode>,
+      );
+      unmount();
+      vi.advanceTimersByTime(1000);
+      expect(drive).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts a delayed tour once under StrictMode", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <StrictMode>
+          <ProductTour tour="add-certificate" steps={SAMPLE_STEPS} autoStart={true} startDelayMs={300} />
+        </StrictMode>,
+      );
+      vi.advanceTimersByTime(300);
+      expect(drive).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("calls onClose when the user ends the tour", () => {
+    const onClose = vi.fn();
+    render(<ProductTour tour="add-certificate" steps={SAMPLE_STEPS} autoStart={true} onClose={onClose} />);
+    capturedConfig?.onDestroyed?.();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call onClose or save when its host unmounts mid-tour", () => {
+    vi.useFakeTimers();
+    try {
+      const onClose = vi.fn();
+      const { unmount } = render(
+        <ProductTour tour="add-certificate" steps={SAMPLE_STEPS} autoStart={true} onClose={onClose} />,
+      );
+      unmount();
+      vi.runAllTimers();
+      // driver.js fires onDestroyed from the destroy() the unmount triggered.
+      capturedConfig?.onDestroyed?.();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(completeTour).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("disables animation when prefers-reduced-motion is enabled", () => {
     setupMatchMedia(true);
-    render(<ProductTour role="member" hasMember={true} autoStart={true} />);
+    render(<ProductTour tour="my-learning" steps={SAMPLE_STEPS} autoStart={true} />);
 
     expect(capturedConfig?.animate).toBe(false);
   });

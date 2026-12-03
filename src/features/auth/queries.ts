@@ -7,7 +7,7 @@ export type CurrentUser = {
   email: string;
   role: Role;
   memberId: string | null;
-  onboardingCompleted: boolean;
+  toursSeen: string[];
 };
 
 /**
@@ -34,7 +34,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile, error } = await supabase
     .from("profiles")
-    .select("role, member_id, onboarding_completed_at")
+    .select("role, member_id, tours_seen")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -47,6 +47,6 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     email: user.email ?? "",
     role: profile?.role ?? "member",
     memberId: profile?.member_id ?? null,
-    onboardingCompleted: profile?.onboarding_completed_at != null,
+    toursSeen: profile?.tours_seen ?? [],
   };
 });

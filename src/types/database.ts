@@ -731,24 +731,24 @@ export type Database = {
         Row: {
           created_at: string
           member_id: string | null
-          onboarding_completed_at: string | null
           role: Database["public"]["Enums"]["user_role"]
+          tours_seen: string[]
           updated_at: string
           user_id: string
         }
         Insert: {
           created_at?: string
           member_id?: string | null
-          onboarding_completed_at?: string | null
           role?: Database["public"]["Enums"]["user_role"]
+          tours_seen?: string[]
           updated_at?: string
           user_id: string
         }
         Update: {
           created_at?: string
           member_id?: string | null
-          onboarding_completed_at?: string | null
           role?: Database["public"]["Enums"]["user_role"]
+          tours_seen?: string[]
           updated_at?: string
           user_id?: string
         }
@@ -1316,7 +1316,6 @@ export type Database = {
         }[]
       }
       commit_import: { Args: { p_batch_id: string }; Returns: Json }
-      complete_onboarding: { Args: never; Returns: undefined }
       copy_courses_to_certificates: { Args: never; Returns: undefined }
       counted_approval: {
         Args: { r: Database["public"]["Tables"]["training_records"]["Row"] }
@@ -1397,6 +1396,7 @@ export type Database = {
       }
       managed_member_ids: { Args: never; Returns: string[] }
       managed_team_ids: { Args: never; Returns: string[] }
+      mark_tour_seen: { Args: { p_tour: string }; Returns: undefined }
       move_career_role: {
         Args: { p_direction: string; p_id: string }
         Returns: undefined
