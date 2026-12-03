@@ -5,6 +5,7 @@ import { NavigationProgressBar, NavigationProgressProvider } from "@/components/
 import { Topbar } from "@/components/app-shell/topbar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { getCurrentUser } from "@/features/auth/queries";
+import { ToursSeenProvider } from "@/features/tour/components/tours-seen";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
@@ -27,7 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </a>
           <Topbar email={user.email} role={user.role} hasMember={user.memberId != null} />
           <main id="main-content" className="flex-1 p-4 sm:p-6">
-            {children}
+            <ToursSeenProvider seen={user.toursSeen}>{children}</ToursSeenProvider>
           </main>
         </SidebarInset>
       </SidebarProvider>

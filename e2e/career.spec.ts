@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { signIn } from "./helpers";
 import { CAREER_MEMBER_NAME, deleteSeedCareerRole, expectedYoe, setSeedMemberCareer } from "./support/career";
 

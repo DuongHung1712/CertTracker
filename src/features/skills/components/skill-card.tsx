@@ -117,6 +117,7 @@ export function SkillCard({
             type="button"
             variant="outline"
             className="shrink-0"
+            data-tour="skills-edit"
             aria-label={`Edit ${skill.name}`}
             onClick={() => onAssess(skill)}
           >

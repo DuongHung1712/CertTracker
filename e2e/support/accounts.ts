@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { assertLocalSupabaseUrl } from "../../src/lib/assert-local-supabase-url";
 import { readLocalEnv } from "./env";
+import { tourIdSchema } from "../../src/features/tour/schema";
 
 /** Service-role client for the Auth admin API only (the Dashboard's invite/recovery and deleting test logins). */
 export function adminApi(): SupabaseClient {
@@ -24,4 +25,18 @@ export async function inviteLink(email: string, type: "invite" | "recovery" = "i
 export async function deleteAccount(userId: string): Promise<void> {
   const { error } = await adminApi().auth.admin.deleteUser(userId);
   if (error) throw new Error(`delete account ${userId}: ${error.message}`);
+}
+
+/**
+ * Marks every product tour seen for a login, before it signs in. A tour starts on its own after the page
+ * hydrates, and a click landing in that moment is swallowed by its overlay; specs test the app, not the tours.
+ */
+export async function markToursSeen(email: string): Promise<void> {
+  const api = adminApi();
+  const { data, error } = await api.auth.admin.listUsers({ perPage: 1000 });
+  if (error) throw new Error(`list logins: ${error.message}`);
+  const user = data.users.find((candidate) => candidate.email?.toLowerCase() === email.toLowerCase());
+  if (!user) throw new Error(`no login for ${email}`);
+  const { error: updateError } = await api.from("profiles").update({ tours_seen: [...tourIdSchema.options] }).eq("user_id", user.id);
+  if (updateError) throw new Error(`mark tours seen for ${email}: ${updateError.message}`);
 }

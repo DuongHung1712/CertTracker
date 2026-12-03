@@ -35,4 +35,10 @@ describe("LearningTabs", () => {
     expect(screen.getByRole("tab", { name: "Learning (5)" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("journey")).toBeTruthy();
   });
+
+  it("marks both tab triggers with data-tour targets", () => {
+    render(<LearningTabs initialTab="certificates" certificatesCount={2} learningCount={5} certificates={<p>certs</p>} learning={<p>journey</p>} />);
+    expect(screen.getByRole("tab", { name: "Certificates (2)" }).getAttribute("data-tour")).toBe("tab-certificates");
+    expect(screen.getByRole("tab", { name: "Learning (5)" }).getAttribute("data-tour")).toBe("tab-learning");
+  });
 });

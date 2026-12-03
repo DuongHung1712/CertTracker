@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import * as XLSX from "xlsx";
 import { buildLegacyWorkbook } from "../src/features/import/__fixtures__/legacy-workbook";
 import { signIn } from "./helpers";

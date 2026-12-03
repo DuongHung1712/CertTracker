@@ -156,6 +156,7 @@ export function SkillTable({
                         type="button"
                         variant="outline"
                         size="sm"
+                        data-tour="skills-edit"
                         aria-label={`Edit ${skill.name}`}
                         onClick={() => onAssess(skill)}
                       >

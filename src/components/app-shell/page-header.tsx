@@ -13,7 +13,8 @@ export function PageHeader({
         <h1 className="text-page-title text-balance wrap-anywhere">{title}</h1>
         {description && <p className="text-body text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {/* shrink-0: next to the title the description wraps, not the buttons. */}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

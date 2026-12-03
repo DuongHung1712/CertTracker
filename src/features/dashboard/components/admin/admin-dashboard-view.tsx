@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { UserGuideCard, type UserGuideProps } from "@/features/guide/components/user-guide-card";
 import { EmptyState } from "@/components/data/empty-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -36,14 +35,13 @@ function NoRecords() {
  * What an admin does here: approve, renew and fix. Four numbers, one list of what needs attention, and the Explorer to dig into
  * a team, a certificate type, a provider or a certificate. The individual ranking is one click away at the bottom.
  */
-export function AdminDashboardView({ greeting, subtitle, kpis, certificates, teams, certTypes, providers, ranking, records, dqIssues, learningError, guide }: AdminDashboardData & { guide?: UserGuideProps }) {
+export function AdminDashboardView({ greeting, subtitle, kpis, certificates, teams, certTypes, providers, ranking, records, dqIssues, learningError }: AdminDashboardData) {
   const noRecords = kpis.ok && kpis.data.totalRecords === 0;
   const proposalCount = dqIssues.ok ? dqIssues.data.filter((issue) => isProposal(issue.type)).length : 0;
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <AdminHeader greeting={greeting} subtitle={subtitle} showFilterButton={!noRecords} />
-      {guide && <UserGuideCard {...guide} />}
       <RecordsRealtime />
 
       {learningError && (

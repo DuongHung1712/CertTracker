@@ -15,6 +15,7 @@ export function FormSheet({
   submitting,
   submitDisabled = false,
   dirty = false,
+  headerAction,
   children,
 }: {
   open: boolean;
@@ -27,6 +28,8 @@ export function FormSheet({
   submitDisabled?: boolean;
   /** The form holds unsaved input: closing it by Cancel, Esc, a click outside or the X asks first. A successful save closes through `onOpenChange` itself. */
   dirty?: boolean;
+  /** Sits beside the title, e.g. the (?) that replays the form's tour. */
+  headerAction?: ReactNode;
   children: ReactNode;
 }) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -39,8 +42,9 @@ export function FormSheet({
     <Sheet open={open} onOpenChange={requestOpenChange}>
       {/* data-[side=right]:w-full overrides the primitive's w-3/4, so phones get the full width. */}
       <SheetContent className="flex w-full flex-col data-[side=right]:w-full sm:max-w-md">
-        <SheetHeader>
+        <SheetHeader className="flex-row items-center gap-1">
           <SheetTitle className="text-section-title">{title}</SheetTitle>
+          {headerAction}
         </SheetHeader>
         <form noValidate className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain scroll-pb-20 px-4" onSubmit={onSubmit}>
           {children}
@@ -54,7 +58,7 @@ export function FormSheet({
             <Button type="button" variant="outline" size="lg" onClick={() => requestOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" size="lg" disabled={submitting || submitDisabled}>
+            <Button type="submit" size="lg" disabled={submitting || submitDisabled} data-tour="form-save">
               {submitting ? "Saving…" : "Save"}
             </Button>
           </SheetFooter>
