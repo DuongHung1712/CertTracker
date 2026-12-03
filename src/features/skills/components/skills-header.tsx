@@ -227,12 +227,12 @@ export function SkillsHeader({
               ownMemberId={viewerMemberId}
             />
           )}
-          <Button type="button" variant="outline" onClick={onOpenGuide}>
+          <Button type="button" variant="outline" onClick={onOpenGuide} data-tour="skills-level-guide">
             <HelpCircle aria-hidden />
             Level guide
           </Button>
           {canEdit && (savedSkillsCount ?? stats.totalSkills) > 0 && (
-            <Button type="button" onClick={onOpenBatchAssess}>
+            <Button type="button" onClick={onOpenBatchAssess} data-tour="skills-rate">
               <ListChecks aria-hidden />
               Rate skills
             </Button>
@@ -240,7 +240,7 @@ export function SkillsHeader({
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-tour="skills-summary">
         <KpiTile label="Average level" value={stats.averageLevel.toFixed(1)} hint={coverageHint} />
         <KpiTile label="Level 4 or higher" value={stats.strongCount} hint={ofTotal} />
         <KpiTile

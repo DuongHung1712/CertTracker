@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { UserGuideCard, type UserGuideProps } from "@/features/guide/components/user-guide-card";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/data/empty-state";
 import { buttonVariants } from "@/components/ui/button";
@@ -35,10 +34,7 @@ export function ManagerDashboardView({
   membersError,
   learningError,
   viewerMemberId = null,
-  guide,
 }: {
-  /** The sign-in guide: shown under the header, never above it. */
-  guide?: UserGuideProps;
   greeting: string;
   subtitle: string;
   managedTeamNames: string[];
@@ -88,8 +84,6 @@ export function ManagerDashboardView({
           ) : undefined
         }
       />
-
-      {guide && <UserGuideCard {...guide} />}
 
       <RecordsRealtime />
 

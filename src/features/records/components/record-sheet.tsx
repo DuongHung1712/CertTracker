@@ -29,6 +29,8 @@ import { findProviderId, type CertificateSuggestion } from "@/features/records/a
 import { AiFileCard } from "@/features/records/components/ai-file-card";
 import { createRecord, deleteRecord, removeEvidence, updateRecord, uploadEvidence } from "@/features/records/actions";
 import { cn } from "@/lib/utils";
+import { FormTour, FormTourButton, useFormTour } from "@/features/tour/components/form-tour";
+import { addCertificateTourSteps } from "@/features/tour/steps";
 import type { CertificateChoice } from "@/features/records/certificate-course";
 import { CERTIFICATE_KIND_NOUN, type CertificateKind } from "@/features/certificates/schema";
 import { ADD_KIND_CHOICES, isRecordDeletableByMember, issuedDateHint, issuedDateLabel, recordSavedMessage, recordSheetTitle, type ApprovalState } from "@/features/records/kind";
@@ -427,6 +429,11 @@ export function RecordSheet({
 
   /** With the AI reader on, the file card at the top replaces the Evidence field at the bottom (adding only). */
   const aiCardShown = aiReaderEnabled && !editing;
+  const formTour = useFormTour("add-certificate", open && !editing);
+  const tourSteps = useMemo(
+    () => addCertificateTourSteps(aiCardShown, canAddToCatalogue ? "catalogue" : canPropose ? "propose" : "ask"),
+    [aiCardShown, canAddToCatalogue, canPropose],
+  );
   /** Empty required fields, listed by the card after a read. No red error shows until the member presses Save. */
   const aiMissing = !aiDone
     ? []
@@ -762,9 +769,11 @@ export function RecordSheet({
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent className="flex w-full flex-col data-[side=right]:w-full sm:max-w-md">
-        <SheetHeader>
+        <SheetHeader className="flex-row items-center gap-1">
           <SheetTitle className="text-section-title">{recordSheetTitle(!!editing)}</SheetTitle>
+          {!editing && <FormTourButton onClick={formTour.replay} />}
         </SheetHeader>
+        {formTour.running && <FormTour tour="add-certificate" steps={tourSteps} onClose={formTour.end} />}
         <form
           noValidate
           className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain scroll-pb-20 px-4"
@@ -780,27 +789,29 @@ export function RecordSheet({
           )}
           <p className="text-caption text-muted-foreground">* Required</p>
           {aiCardShown && (
-            <AiFileCard
-              file={file}
-              onFileChange={(next) => {
-                setFile(next);
-                setFileError(null);
-                if (!next) {
-                  setAiDone(false);
-                  setAiRead(null);
-                  setAiSuggestion(null);
-                }
-              }}
-              onSuggestion={applyAiSuggestion}
-              onReadingChange={setAiReading}
-              onReject={setFileError}
-              missing={aiMissing}
-              filledCount={aiFieldCount}
-              fileError={fileError}
-              resultCard={aiResultCard}
-            />
+            <div data-tour="record-ai">
+              <AiFileCard
+                file={file}
+                onFileChange={(next) => {
+                  setFile(next);
+                  setFileError(null);
+                  if (!next) {
+                    setAiDone(false);
+                    setAiRead(null);
+                    setAiSuggestion(null);
+                  }
+                }}
+                onSuggestion={applyAiSuggestion}
+                onReadingChange={setAiReading}
+                onReject={setFileError}
+                missing={aiMissing}
+                filledCount={aiFieldCount}
+                fileError={fileError}
+                resultCard={aiResultCard}
+              />
+            </div>
           )}
-          <Field>
+          <Field data-tour="record-kind">
             <FieldLabel id="record-kind-label">
               {editing ? "Kind" : "What are you adding?"}
               {!editing && <RequiredMark />}
@@ -877,7 +888,7 @@ export function RecordSheet({
               <FieldError errors={[errors.memberId]} />
             </Field>
           )}
-          <Field>
+          <Field data-tour="record-certificate">
             <div className="flex items-center justify-between">
               <FieldLabel htmlFor="record-certificate">
                 {kind === "exam" ? "Certificate" : "Course certificate"}
@@ -954,7 +965,7 @@ export function RecordSheet({
             </FieldDescription>
             <FieldError errors={[errors.certificateId && kind === "completion" ? { ...errors.certificateId, message: "Choose a course certificate" } : errors.certificateId]} />
           </Field>
-          <Field>
+          <Field data-tour="record-issued">
             <Controller
               control={form.control}
               name="issuedDate"
@@ -980,7 +991,7 @@ export function RecordSheet({
             </FieldDescription>
             <FieldError errors={[errors.issuedDate]} />
           </Field>
-          <Field>
+          <Field data-tour="record-url">
             <FieldLabel htmlFor="record-url">
               {kind === "exam" ? "Certificate link" : "Course certificate link"}
               {aiMark("certificateUrl")}
@@ -1056,7 +1067,7 @@ export function RecordSheet({
             </Field>
           )}
           {!aiCardShown && (
-          <Field>
+          <Field data-tour="record-evidence">
             <FieldLabel htmlFor="record-evidence">Evidence</FieldLabel>
             <FieldDescription id="record-evidence-hint">{evidenceHint(!showCompanyFields)}</FieldDescription>
             <FileDropzone
@@ -1120,6 +1131,7 @@ export function RecordSheet({
               </Button>
               <Button
                 type="submit"
+                data-tour="record-save"
                 disabled={form.formState.isSubmitting || !!duplicate || aiReading}
               >
                 {form.formState.isSubmitting ? "Saving…" : "Save"}

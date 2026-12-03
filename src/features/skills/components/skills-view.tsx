@@ -32,6 +32,8 @@ import { SkillReviewDialog, type SkillReviewTarget } from "./skill-review-dialog
 import { SKILL_STATUS_LABEL } from "./skill-status";
 import { SkillsHeader } from "./skills-header";
 import { SkillTable } from "./skill-table";
+import { ProductTour } from "@/features/tour/components/product-tour";
+import { mySkillsTourSteps } from "@/features/tour/steps";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/data/empty-state";
 import { FilterBar } from "@/components/data/filter-bar";
@@ -78,6 +80,8 @@ export interface SkillsViewProps {
   viewerHasMemberProfile?: boolean;
   viewerMemberId?: string | null;
   directoryMembers?: Array<{ id: string; code: string; fullName: string; teamName: string | null }>;
+  /** Own profile, first visit or `?tour=1`: the page decides, this view knows which steps have targets. */
+  tourAutoStart?: boolean;
 }
 
 export function SkillsView({
@@ -85,6 +89,7 @@ export function SkillsView({
   viewerHasMemberProfile = false,
   viewerMemberId = null,
   directoryMembers = [],
+  tourAutoStart = false,
 }: SkillsViewProps) {
   const [catalogSkills, setCatalogSkills] = React.useState<Skill[]>(workspace.catalogSkills);
   const [prevWorkspaceCatalog, setPrevWorkspaceCatalog] = React.useState(workspace.catalogSkills);
@@ -383,6 +388,9 @@ export function SkillsView({
     setQuery("");
   }
 
+  const hasRatedSkills = mySkills.length > 0;
+  const tourSteps = React.useMemo(() => mySkillsTourSteps(hasRatedSkills), [hasRatedSkills]);
+
   const hasActiveFilters = category !== "all" || status !== "all" || query.trim() !== "";
   const visibleCategories = SKILL_CATEGORIES.filter((c) => categoryCounts[c.id]);
   const reviewingSkillId =
@@ -392,6 +400,8 @@ export function SkillsView({
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
+      {/* Mounted only while it should run: after Done the refreshed page turns it off. */}
+      {tourAutoStart && <ProductTour tour="my-skills" steps={tourSteps} autoStart />}
       <SkillsHeader
         targetMember={workspace.targetMember}
         isOwnProfile={workspace.isOwnProfile}
@@ -437,7 +447,7 @@ export function SkillsView({
               }
               action={
                 workspace.canEdit ? (
-                  <Button type="button" onClick={() => setBatchOpen(true)}>
+                  <Button type="button" onClick={() => setBatchOpen(true)} data-tour="skills-rate">
                     Start rating skills
                   </Button>
                 ) : undefined

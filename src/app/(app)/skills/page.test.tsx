@@ -28,6 +28,13 @@ vi.mock("@/features/skills/components/skills-realtime", () => ({
   SkillsRealtime: () => null,
 }));
 
+// Marks where the tour would start; the real one needs a browser.
+vi.mock("@/features/tour/components/product-tour", () => ({
+  ProductTour: ({ tour, steps }: { tour: string; steps: { selector: string }[] }) => (
+    <i data-test-tour={tour} data-test-steps={steps.length} />
+  ),
+}));
+
 vi.mock("@/features/skills/actions", () => ({
   quickRateSkill: vi.fn(),
   saveSkillAssessment: vi.fn(),
@@ -80,6 +87,7 @@ describe("SkillsPage server component", () => {
       email: "member@example.com",
       role: "member",
       memberId: MEMBER_ID,
+      toursSeen: [],
     });
 
     await expect(
@@ -142,6 +150,7 @@ describe("SkillsPage server component", () => {
       email: "member@example.com",
       role: "member",
       memberId: MEMBER_ID,
+      toursSeen: [],
     });
     loadSkillsWorkspace.mockResolvedValueOnce(WORKSPACE_OK);
 
@@ -164,6 +173,7 @@ describe("SkillsPage server component", () => {
       email: "manager@example.com",
       role: "manager",
       memberId: "5eed0000-0000-0000-0000-00000000b004",
+      toursSeen: [],
     });
     loadSkillsWorkspace.mockResolvedValueOnce({
       ...WORKSPACE_OK,
@@ -181,6 +191,32 @@ describe("SkillsPage server component", () => {
     });
     expect(html).toContain("Skills · Le Minh Chau");
     expect(html).toContain("Back to Members");
+    // The tour teaches rating one's own skills, not reviewing someone else's.
+    expect(html).not.toContain("data-test-tour");
+    expect(html).not.toContain("Skills page tour");
+  });
+
+  it("starts the My skills tour on the first visit and offers a replay link", async () => {
+    getCurrentUser.mockResolvedValueOnce({ id: "u-2", email: "member@example.com", role: "member", memberId: MEMBER_ID, toursSeen: [] });
+    loadSkillsWorkspace.mockResolvedValueOnce(WORKSPACE_OK);
+
+    const html = renderToStaticMarkup(await SkillsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(html).toContain('data-test-tour="my-skills"');
+    // No skills rated yet: summary, level guide, rate, replay.
+    expect(html).toContain('data-test-steps="4"');
+    expect(html).toContain('href="/skills?tour=1"');
+  });
+
+  it("does not start a seen tour unless ?tour=1 asks for it", async () => {
+    const seenUser = { id: "u-2", email: "member@example.com", role: "member", memberId: MEMBER_ID, toursSeen: ["my-skills"] };
+    getCurrentUser.mockResolvedValueOnce(seenUser);
+    loadSkillsWorkspace.mockResolvedValueOnce(WORKSPACE_OK);
+    expect(renderToStaticMarkup(await SkillsPage({ searchParams: Promise.resolve({}) }))).not.toContain("data-test-tour");
+
+    getCurrentUser.mockResolvedValueOnce(seenUser);
+    loadSkillsWorkspace.mockResolvedValueOnce(WORKSPACE_OK);
+    expect(renderToStaticMarkup(await SkillsPage({ searchParams: Promise.resolve({ tour: "1" }) }))).toContain('data-test-tour="my-skills"');
   });
 
   it("renders Member not found when workspace returns not_found", async () => {
@@ -205,6 +241,7 @@ describe("SkillsPage server component", () => {
       email: "member@example.com",
       role: "member",
       memberId: MEMBER_ID,
+      toursSeen: [],
     });
     loadSkillsWorkspace.mockResolvedValueOnce(WORKSPACE_OK);
 

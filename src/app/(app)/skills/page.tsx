@@ -8,6 +8,7 @@ import { SkillMemberSwitcher } from "@/features/skills/components/skill-member-s
 import { UnlinkedPendingReviews } from "@/features/skills/components/skill-review-dialog";
 import { SkillsRealtime } from "@/features/skills/components/skills-realtime";
 import { SkillsView } from "@/features/skills/components/skills-view";
+import { TourReplayButton } from "@/features/tour/components/tour-replay-button";
 import { listPendingSkillReviews, listSkillDirectoryMembers, loadSkillsWorkspace } from "@/features/skills/queries";
 
 const SKILLS_DESCRIPTION = "Rate skills from 1 to 5 (0 is the default) and back them up with certificates, files, or links.";
@@ -15,7 +16,7 @@ const SKILLS_DESCRIPTION = "Rate skills from 1 to 5 (0 is the default) and back 
 export default async function SkillsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ memberId?: string | string[] }>;
+  searchParams: Promise<{ memberId?: string | string[]; tour?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -23,6 +24,8 @@ export default async function SkillsPage({
   const resolvedParams = await searchParams;
   const rawMemberId = resolvedParams?.memberId;
   const requestedMemberId = (Array.isArray(rawMemberId) ? rawMemberId[0] : rawMemberId)?.trim() || null;
+  const rawTour = resolvedParams?.tour;
+  const forceTour = (Array.isArray(rawTour) ? rawTour[0] : rawTour) === "1";
 
   if (user.role === "member" && requestedMemberId && requestedMemberId !== user.memberId) {
     redirect("/skills");
@@ -96,6 +99,9 @@ export default async function SkillsPage({
     );
   }
 
+  // The tour teaches rating one's own skills; a manager looking at someone else gets none.
+  const ownTour = workspace.isOwnProfile && workspace.canEdit;
+
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
@@ -105,6 +111,7 @@ export default async function SkillsPage({
             ? SKILLS_DESCRIPTION
             : "Review ratings, verified certificates, and Level 5 requests."
         }
+        actions={ownTour ? <TourReplayButton href="/skills?tour=1" label="Skills page tour" target="skills-tour" /> : undefined}
       />
       <SkillsRealtime />
       <SkillsView
@@ -112,6 +119,7 @@ export default async function SkillsPage({
         viewerHasMemberProfile={Boolean(user.memberId)}
         viewerMemberId={user.memberId}
         directoryMembers={directoryMembers}
+        tourAutoStart={ownTour && (!user.toursSeen.includes("my-skills") || forceTour)}
       />
     </div>
   );

@@ -25,6 +25,8 @@ import type { CourseOption, LearningRow } from "@/features/learning/queries";
 import { learningSchema } from "@/features/learning/schema";
 import { RECORD_STATUSES } from "@/features/records/schema";
 import { formatDate } from "@/lib/format";
+import { FormTour, FormTourButton, useFormTour } from "@/features/tour/components/form-tour";
+import { addLearningTourSteps } from "@/features/tour/steps";
 
 const STATUS_OPTIONS: SelectOption[] = RECORD_STATUSES.map((status) => ({ id: status, name: RECORD_STATUS_LABEL[status] }));
 
@@ -194,6 +196,16 @@ export function LearningSheet({
   }
 
   const activeGoal = GOALS.find((choice) => choice.goal === goal);
+  const formTour = useFormTour("add-learning", open && !editing);
+  const tourSteps = useMemo(
+    () =>
+      addLearningTourSteps({
+        goal,
+        missing: canAddToCatalogue ? "catalogue" : canPropose ? "propose" : "ask",
+        memberPicker: !fixedMemberId,
+      }),
+    [goal, canAddToCatalogue, canPropose, fixedMemberId],
+  );
 
   return (
     <>
@@ -206,10 +218,12 @@ export function LearningSheet({
       submitting={form.formState.isSubmitting}
       submitDisabled={Boolean(duplicate)}
       dirty={form.formState.isDirty}
+      headerAction={editing ? undefined : <FormTourButton onClick={formTour.replay} />}
     >
+      {formTour.running && <FormTour tour="add-learning" steps={tourSteps} onClose={formTour.end} />}
       <p className="text-caption text-muted-foreground">* Required</p>
       {!fixedMemberId && (
-        <Field>
+        <Field data-tour="learning-member">
           <FieldLabel htmlFor="learning-member">
             Member
             <RequiredMark />
@@ -232,7 +246,7 @@ export function LearningSheet({
           <FieldError errors={[errors.memberId]} />
         </Field>
       )}
-      <Field>
+      <Field data-tour="learning-goal">
         <FieldLabel id="learning-goal-label">{forSelf ? "What are you working toward?" : "What is the member working toward?"}</FieldLabel>
         <Tabs value={goal} onValueChange={(next) => changeGoal(next as Goal)}>
           <TabsList aria-labelledby="learning-goal-label" className="grid w-full grid-cols-2">
@@ -246,7 +260,7 @@ export function LearningSheet({
         <FieldDescription>{forSelf ? activeGoal?.selfHint : activeGoal?.teamHint}</FieldDescription>
       </Field>
       {goal === "exam" && (
-        <Field>
+        <Field data-tour="learning-exam">
           <FieldLabel htmlFor="learning-exam">
             Exam
             <RequiredMark />
@@ -287,7 +301,7 @@ export function LearningSheet({
           <FieldError errors={[errors.targetCertificateId]} />
         </Field>
       )}
-      <Field>
+      <Field data-tour="learning-course">
         <FieldLabel htmlFor="learning-course">
           Course
           {goal === "course" && <RequiredMark />}
@@ -346,7 +360,7 @@ export function LearningSheet({
           {forSelf ? "You already track" : "This member already tracks"} {courseItem.courseName} as a course. Edit that item to add the exam, unless you want both certificates.
         </p>
       )}
-      <Field>
+      <Field data-tour="learning-status">
         <FieldLabel htmlFor="learning-status">
           Status
           <RequiredMark />
@@ -371,7 +385,7 @@ export function LearningSheet({
         </Field>
       )}
       {status !== "done" && (
-        <Field>
+        <Field data-tour="learning-planned">
           <Controller
             control={form.control}
             name="plannedDate"
