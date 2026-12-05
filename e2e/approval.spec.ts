@@ -41,7 +41,7 @@ async function openMenu(page: Page, name: string) {
 }
 
 const heldValue = (page: Page) =>
-  page.locator("dl > div").filter({ has: page.getByText("Valid", { exact: true }) }).locator("dd").first();
+  page.locator("ul > li, dl > div").filter({ has: page.getByText("Valid", { exact: true }) }).locator("[data-slot=kpi-value], dd").first();
 const waitingTile = (page: Page) => page.getByRole("link", { name: /Waiting for approval/ });
 
 test("E-11: member submits, manager returns, member fixes, manager approves; numbers rise only then", async ({ browser }) => {

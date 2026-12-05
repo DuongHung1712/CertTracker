@@ -35,10 +35,23 @@ describe("LearningTable", () => {
     expect(screen.getByText("Nothing found")).toBeTruthy();
   });
 
-  it("marks a course that is still waiting for the admin", () => {
-    render(<LearningTable rows={[row({ courseId: "c1", courseName: "My Coursera ML", courseCatalogueStatus: "pending", isSelfStudy: false })]} mode="self" fixedMemberId="m1" courses={[]} examOptions={[]} />);
+  it("marks a proposed course as awaiting admin approval and a rejected one as rejected", () => {
+    render(
+      <LearningTable
+        rows={[
+          row({ id: "p1", courseId: "c1", courseName: "My Coursera ML", courseCatalogueStatus: "pending", isSelfStudy: false }),
+          row({ id: "r1", courseId: "c2", courseName: "Rejected Course", courseCatalogueStatus: "rejected", isSelfStudy: false }),
+        ]}
+        mode="self"
+        fixedMemberId="m1"
+        courses={[]}
+        examOptions={[]}
+      />,
+    );
     expect(screen.getByText("with My Coursera ML · Self-study")).toBeTruthy();
-    expect(screen.getByText(/Awaiting admin approval/)).toBeTruthy();
+    // A learning item has no approval of its own, so the badge is the only sign the course is a proposal.
+    expect(screen.getAllByText(/Awaiting admin approval/)).toHaveLength(1);
+    expect(screen.getByText("Rejected")).toBeTruthy();
   });
 
   it("leads a course item with the course and its course certificate", () => {

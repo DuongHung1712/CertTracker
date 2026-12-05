@@ -14,11 +14,16 @@ function isElementVisible(el: Element): boolean {
 
 function buildDriverSteps(steps: TourStep[]): DriveStep[] {
   return steps.map((step) => {
-    const el = document.querySelector(step.selector);
     const popover = {
       title: step.title,
       description: step.description,
     };
+
+    if (!step.selector) {
+      return { popover };
+    }
+
+    const el = document.querySelector(step.selector);
 
     if (el && isElementVisible(el)) {
       return {
@@ -121,6 +126,8 @@ export function ProductTour({
         animate: !prefersReducedMotion,
         // A click on a highlighted nav link would leave the page and end the tour unsaved.
         disableActiveInteraction: true,
+        // Require explicit Skip tour / close button so accidental outside clicks do not end the tour.
+        overlayClickBehavior: "none",
         allowKeyboardControl: keyboard,
         nextBtnText: "Next",
         prevBtnText: "Back",

@@ -162,6 +162,7 @@ describe("SkillsPage server component", () => {
       targetMemberId: null,
     });
     expect(html).toContain("My skills");
+    expect(html).toContain("Rate each skill from 0 to 5 and attach proof.");
     expect(html).toContain("Senior Software Engineer");
     expect(html).toContain("No skills rated yet");
     expect(html).toContain("Start rating skills");
@@ -253,5 +254,50 @@ describe("SkillsPage server component", () => {
       targetMemberId: null,
     });
     expect(html).toContain("My skills");
+  });
+
+  it("applies ?status=returned query param as initial status filter in SkillsView", async () => {
+    getCurrentUser.mockResolvedValueOnce({
+      id: "u-2",
+      email: "member@example.com",
+      role: "member",
+      memberId: MEMBER_ID,
+      toursSeen: ["my-skills"],
+    });
+    loadSkillsWorkspace.mockResolvedValueOnce({
+      ...WORKSPACE_OK,
+      catalogSkills: [
+        {
+          id: "s-returned",
+          code: "SKL-CLD-01",
+          name: "Kubernetes",
+          category: "cloud",
+          description: "Container orchestration",
+          currentLevel: 5,
+          isSaved: true,
+          verification: "returned",
+          reviewNote: "Need proof",
+          yearsOfExperience: 3,
+          lastEvaluatedAt: "2026-10-01",
+        },
+        {
+          id: "s-certified",
+          code: "SKL-BE-01",
+          name: "TypeScript",
+          category: "backend",
+          description: "Typed JavaScript",
+          currentLevel: 4,
+          isSaved: true,
+          verification: "certified",
+          yearsOfExperience: 4,
+          lastEvaluatedAt: "2026-10-01",
+        },
+      ],
+    });
+
+    const html = renderToStaticMarkup(await SkillsPage({ searchParams: Promise.resolve({ status: "returned" }) }));
+
+    expect(html).toContain("Kubernetes");
+    expect(html).not.toContain("TypeScript");
   });
 });

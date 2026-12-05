@@ -38,7 +38,7 @@ const MUTED_COLOUR: Record<Tone, string> = {
 
 /**
  * One tile. The label is the link (stretched over the whole tile) to /me narrowed to the tile's items, so the
- * number always leads somewhere. `dt` text stays the plain label: the e2e tile lookup matches it exactly.
+ * number always leads somewhere.
  */
 function Tile({
   label,
@@ -56,11 +56,13 @@ function Tile({
   tone: Tone;
   icon: ReactNode;
   value: number | string;
-  summary: string;
+  /** One line per entry. */
+  summary: string | string[];
   children: ReactNode;
 }) {
   return (
-    <div
+    <li
+      data-slot="kpi-tile"
       className={cn(
         "group/tile relative flex min-w-0 flex-col justify-between rounded-lg border p-3.5 transition-colors focus-within:ring-[3px] focus-within:ring-ring/50",
         TILE_SURFACE[tone],
@@ -70,20 +72,24 @@ function Tile({
     >
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex items-center justify-between gap-1">
-          <dt className={cn("min-w-0 truncate font-mono text-label uppercase tracking-wider", LABEL_COLOUR[tone])}>
+          <p className={cn("min-w-0 truncate font-mono text-label uppercase tracking-wider", LABEL_COLOUR[tone])}>
             <Link
               href={href ?? `/me?view=${view}`}
               className="outline-none after:absolute after:inset-0 after:rounded-lg"
             >
               {label}
             </Link>
-          </dt>
+          </p>
           <span className={cn("shrink-0", LABEL_COLOUR[tone])}>{icon}</span>
         </div>
-        <dd className={cn("mt-1 text-kpi font-semibold tabular-nums tracking-tight", VALUE_COLOUR[tone])}>{value}</dd>
-        <dd className={cn("min-w-0 truncate text-caption leading-tight", MUTED_COLOUR[tone])} title={summary}>
-          {summary}
-        </dd>
+        <p data-slot="kpi-value" className={cn("mt-1 text-kpi font-semibold tabular-nums tracking-tight", VALUE_COLOUR[tone])}>
+          {value}
+        </p>
+        {(Array.isArray(summary) ? summary : [summary]).map((line, index) => (
+          <p key={`${index}-${line}`} className={cn("min-w-0 line-clamp-2 break-words text-caption leading-tight", MUTED_COLOUR[tone])} title={line}>
+            {line}
+          </p>
+        ))}
       </div>
       <div
         className={cn(
@@ -93,7 +99,7 @@ function Tile({
       >
         {children}
       </div>
-    </div>
+    </li>
   );
 }
 
@@ -121,10 +127,10 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
     ? [pluralize(kpis.expiredCount, "expired exam"), hasExpiring ? `${kpis.expiringCount} expiring` : null].filter(Boolean).join(" · ")
     : hasExpiring
       ? `Next: ${kpis.leastDaysRecord?.certificateName ?? "an exam certificate"}`
-      : "Nothing due in 60 days";
+      : "No renewals due in 60 days";
 
   return (
-    <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {/* "Valid": what the member holds today, approved and not expired (the /me list calls it Valid too). */}
       <Tile
         label="Valid"
@@ -133,22 +139,24 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
         tone="primary"
         icon={<Award className="size-3.5" aria-hidden="true" />}
         value={held}
+        // Exam and course certificates on their own lines so the two kinds read apart.
         summary={[
-          held > 0
-            ? `${pluralize(kpis.validCount, "exam certificate")} · ${pluralize(kpis.completionDoneCount, "course certificate")}`
+          ...(held > 0
+            ? [pluralize(kpis.validCount, "exam certificate"), pluralize(kpis.completionDoneCount, "course certificate")]
             : kpis.waitingCount > 0
-              ? null
-              : "None yet",
-          kpis.waitingCount > 0 ? `${kpis.waitingCount} waiting for approval` : null,
-        ]
-          .filter(Boolean)
-          .join(" · ")}
+              ? []
+              : ["None yet"]),
+          ...(kpis.waitingCount > 0 ? [`${kpis.waitingCount} waiting for approval`] : []),
+        ]}
       >
         {/* With nothing valid the list would be empty, so offer only the waiting items. */}
         {(held > 0 || kpis.waitingCount === 0) && <Footer>View all</Footer>}
         {kpis.waitingCount > 0 && (
           // `relative` lifts it above the tile's stretched label link.
-          <Link href="/me?view=waiting" className="relative w-fit text-caption hover:underline">
+          <Link
+            href="/me?view=waiting"
+            className="relative inline-flex min-h-6 min-w-6 w-fit items-center py-0.5 text-caption hover:underline"
+          >
             See waiting items
           </Link>
         )}
@@ -230,6 +238,6 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
                 : "Plan one"}
         </Footer>
       </Tile>
-    </dl>
+    </ul>
   );
 }

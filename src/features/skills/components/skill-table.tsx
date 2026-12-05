@@ -1,5 +1,5 @@
 import { Award, ExternalLink, FileText, Link2, Paperclip } from "lucide-react";
-import { categoryLabel } from "../metrics";
+import { categoryLabel, returnNote, shouldEmphasizeAddProof } from "../metrics";
 import { LEVEL_SCALE_GUIDE } from "../schema";
 import type { Skill, SkillLevel } from "../types";
 import { SkillLegendPopover } from "./skill-legend-popover";
@@ -8,6 +8,7 @@ import { SkillStatus } from "./skill-status";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 interface SkillTableProps {
   skills: Skill[];
@@ -21,7 +22,17 @@ interface SkillTableProps {
   onReturn?: (skill: Skill) => void;
 }
 
-function SkillProofCell({ skill, onViewDetails }: { skill: Skill; onViewDetails: (skill: Skill) => void }) {
+function SkillProofCell({
+  skill,
+  canEdit,
+  onViewDetails,
+  onAssess,
+}: {
+  skill: Skill;
+  canEdit: boolean;
+  onViewDetails: (skill: Skill) => void;
+  onAssess: (skill: Skill) => void;
+}) {
   const primaryText =
     skill.certifiedProof?.certificateName ??
     skill.evidenceNote ??
@@ -29,11 +40,32 @@ function SkillProofCell({ skill, onViewDetails }: { skill: Skill; onViewDetails:
     (skill.evidenceUrl ? skill.evidenceUrl : undefined);
   const directHref =
     skill.certifiedProof?.credentialUrl ?? skill.evidenceFileUrl ?? skill.evidenceUrl;
-  const hasExtraAttachment =
-    Boolean(skill.certifiedProof && (skill.evidenceFileUrl || skill.evidenceUrl || skill.evidenceNote)) ||
-    Boolean(skill.evidenceNote && (skill.evidenceFileUrl || skill.evidenceUrl));
+  const attachmentCount = [
+    skill.certifiedProof,
+    skill.evidenceNote,
+    skill.evidenceFileUrl,
+    skill.evidenceUrl,
+  ].filter(Boolean).length;
+  const extraAttachmentCount = Math.max(0, attachmentCount - 1);
 
   if (!primaryText) {
+    if (canEdit && skill.currentLevel > 0) {
+      return (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label={`Add proof for ${skill.name}`}
+          onClick={() => onAssess(skill)}
+          className={cn(
+            "h-7 px-2 text-caption",
+            shouldEmphasizeAddProof(skill) ? "text-primary hover:text-primary" : "text-muted-foreground",
+          )}
+        >
+          + Add proof
+        </Button>
+      );
+    }
     return <span>—</span>;
   }
 
@@ -42,8 +74,9 @@ function SkillProofCell({ skill, onViewDetails }: { skill: Skill; onViewDetails:
       <button
         type="button"
         onClick={() => onViewDetails(skill)}
+        aria-label={`View proof for ${skill.name}: ${primaryText}`}
         title={primaryText}
-        className="inline-flex min-w-0 flex-1 items-center gap-1.5 rounded-xs text-left text-foreground/90 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="inline-flex min-h-6 min-w-6 flex-1 items-center gap-1.5 rounded-xs py-0.5 text-left text-foreground/90 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         {skill.certifiedProof ? (
           <Award className="size-3.5 shrink-0 text-primary" aria-hidden />
@@ -55,9 +88,12 @@ function SkillProofCell({ skill, onViewDetails }: { skill: Skill; onViewDetails:
           <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         )}
         <span className="truncate">{primaryText}</span>
-        {hasExtraAttachment && (
-          <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-medium text-muted-foreground">
-            +more
+        {extraAttachmentCount > 0 && (
+          <span
+            title={`${extraAttachmentCount} more ${extraAttachmentCount === 1 ? "attachment" : "attachments"}`}
+            className="shrink-0 rounded bg-muted px-1 py-0.5 text-caption font-medium tabular-nums text-muted-foreground"
+          >
+            +{extraAttachmentCount}
           </span>
         )}
       </button>
@@ -66,7 +102,7 @@ function SkillProofCell({ skill, onViewDetails }: { skill: Skill; onViewDetails:
           href={directHref}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Open proof for ${skill.name}`}
+          aria-label={`Open external proof for ${skill.name}`}
           title="Open proof in new tab"
           className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
@@ -113,13 +149,14 @@ export function SkillTable({
             {skills.map((skill) => {
               const showReviewActions = canReview && skill.verification === "pending_review";
               const reviewPending = reviewingSkillId === skill.id;
+              const trimmedReviewNote = returnNote(skill);
               return (
                 <TableRow key={skill.id}>
                   <TableCell className="max-w-48 xl:max-w-64">
                     <button
                       type="button"
                       onClick={() => onViewDetails(skill)}
-                      className="block max-w-full truncate rounded-xs text-left font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      className="block min-h-6 min-w-6 max-w-full truncate rounded-xs py-0.5 text-left font-medium text-foreground hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
                       {skill.name}
                     </button>
@@ -141,14 +178,24 @@ export function SkillTable({
                   <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
                     {skill.yearsOfExperience > 0 ? `${skill.yearsOfExperience}y` : "—"}
                   </TableCell>
-                  <TableCell>
-                    <SkillStatus status={skill.verification} />
+                  <TableCell className="max-w-44">
+                    <SkillStatus status={skill.verification} title={trimmedReviewNote} />
+                    {trimmedReviewNote && (
+                      <span
+                        title={trimmedReviewNote}
+                        className="block truncate text-caption text-muted-foreground"
+                      >
+                        {trimmedReviewNote}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell className="max-w-40 xl:max-w-56 text-muted-foreground">
-                    <SkillProofCell skill={skill} onViewDetails={onViewDetails} />
-                    {skill.verification === "returned" && skill.reviewNote && (
-                      <span className="block truncate text-caption text-destructive">Returned: {skill.reviewNote}</span>
-                    )}
+                    <SkillProofCell
+                      skill={skill}
+                      canEdit={canEdit}
+                      onViewDetails={onViewDetails}
+                      onAssess={onAssess}
+                    />
                   </TableCell>
                   <TableCell className="text-right">
                     {canEdit ? (

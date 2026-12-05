@@ -196,3 +196,47 @@ describe("LearningSheet propose links are always visible", () => {
     expect(screen.queryByRole("button", { name: /\+ Propose/ })).toBeNull();
   });
 });
+
+describe("LearningSheet validation a11y (TC-05)", () => {
+  it("sets aria-invalid and focuses #learning-exam on empty exam submit, and clears aria-invalid once selected", async () => {
+    render(sheet());
+    await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+
+    const examInput = document.getElementById("learning-exam");
+    expect(examInput).not.toBeNull();
+    expect(examInput?.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(examInput);
+
+    // Selecting a value clears aria-invalid
+    await userEvent.click(screen.getByRole("combobox", { name: /^Exam/ }));
+    await userEvent.click(screen.getByRole("option", { name: "AWS SAA" }));
+    expect(examInput?.getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("sets aria-invalid and focuses #learning-course on empty course submit, and clears aria-invalid once selected", async () => {
+    render(sheet());
+    await userEvent.click(screen.getByRole("tab", { name: "A course" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+
+    const courseInput = document.getElementById("learning-course");
+    expect(courseInput).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(courseInput?.getAttribute("aria-invalid")).toBe("true");
+      expect(document.activeElement).toBe(courseInput);
+    });
+
+    await userEvent.click(screen.getByRole("combobox", { name: /^Course/ }));
+    await userEvent.click(screen.getByRole("option", { name: /AWS SAA on Udemy/ }));
+    expect(courseInput?.getAttribute("aria-invalid")).not.toBe("true");
+  });
+
+  it("shows root error without throwing when server action returns ok: false", async () => {
+    const { createLearningItem } = await import("@/features/learning/actions");
+    vi.mocked(createLearningItem).mockResolvedValueOnce({ ok: false, error: "Server busy" });
+    render(sheet());
+    await userEvent.click(screen.getByRole("combobox", { name: /^Exam/ }));
+    await userEvent.click(screen.getByRole("option", { name: "AWS SAA" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
+    expect(await screen.findByText("Server busy")).toBeTruthy();
+  });
+});

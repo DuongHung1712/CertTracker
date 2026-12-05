@@ -7,17 +7,22 @@ afterEach(cleanup);
 const base = { id: "r1", hasEvidence: false, certificateUrl: null, status: "done" as const };
 
 describe("EvidenceCell", () => {
-  it("file attached: a link to the proof", () => {
+  it("file attached: a link to the proof with accessible name starting with View", () => {
     render(<EvidenceCell record={{ ...base, hasEvidence: true, certificateUrl: "https://x.test" }} />);
-    expect(screen.getByRole("link", { name: "Proof file attached" }).getAttribute("href")).toBe("/api/records/r1/evidence");
+    const link = screen.getByRole("link", { name: "View proof file attached" });
+    expect(link.getAttribute("href")).toBe("/api/records/r1/evidence");
+    expect(link.textContent).toContain("View");
   });
-  it("link only: a link to the URL", () => {
+  it("link only: a link to the URL with accessible name starting with View", () => {
     render(<EvidenceCell record={{ ...base, certificateUrl: "https://x.test" }} />);
-    expect(screen.getByRole("link", { name: "Link only" }).getAttribute("href")).toBe("https://x.test");
+    const link = screen.getByRole("link", { name: "View link only" });
+    expect(link.getAttribute("href")).toBe("https://x.test");
+    expect(link.textContent).toContain("View");
   });
-  it("completed without proof: a visible gap", () => {
+  it("completed without proof: a visible No proof yet warning without View link", () => {
     render(<EvidenceCell record={base} />);
-    expect(screen.getByText("No proof yet")).toBeTruthy();
+    expect(screen.getByText("No proof yet").className).not.toContain("sr-only");
+    expect(screen.queryByRole("link")).toBeNull();
   });
   it("not completed, no proof: none", () => {
     render(<EvidenceCell record={{ ...base, status: "in_progress" }} />);

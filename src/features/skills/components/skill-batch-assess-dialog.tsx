@@ -1,13 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, RotateCcw, Search } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, RotateCcw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { categoryLabel, matchesSkillQuery, normalizeSkillQuery, rateSkill } from "../metrics";
 import { SKILL_CATEGORIES } from "../schema";
 import type { Skill, SkillCategory, SkillLevel, VerificationStatus } from "../types";
 import { SkillLegendPopover } from "./skill-legend-popover";
 import { SkillQuickRate } from "./skill-quick-rate";
+import { useScrollableTabs } from "./use-scrollable-tabs";
 import { SkillStatus } from "./skill-status";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
@@ -184,6 +185,18 @@ export function SkillBatchAssessDialog({ open, onOpenChange, skills, onSave }: S
   const showDomainTabs = !normalizedQuery && filterMode !== "changed";
   const showDomainOnRows = Boolean(normalizedQuery) || filterMode === "changed";
 
+  const {
+    tabsListRef,
+    canScrollLeft: canScrollTabsLeft,
+    canScrollRight: canScrollTabsRight,
+    updateScrollState: updateTabsScrollState,
+    scrollTabs: scrollDomainTabs,
+    registerTab,
+  } = useScrollableTabs({
+    activeValue: category,
+    enabled: open && showDomainTabs,
+  });
+
   const rows = React.useMemo(() => {
     let base: Skill[];
     if (filterMode === "changed") {
@@ -292,12 +305,12 @@ export function SkillBatchAssessDialog({ open, onOpenChange, skills, onSave }: S
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent size="xl" scrollable={false} className="h-[85dvh]">
-          <DialogHeader className="shrink-0 flex-row items-start justify-between gap-4 border-b border-border py-4 pr-12 pl-5">
+          <DialogHeader className="shrink-0 flex-row items-start justify-between gap-4 border-b border-border py-4 pr-8 pl-5">
             <div className="min-w-0">
               <DialogTitle className="text-section-title">Rate skills</DialogTitle>
               <DialogDescription>Rate any skills you want to update. Nothing changes until you save.</DialogDescription>
             </div>
-            <p className="shrink-0 text-caption text-muted-foreground tabular-nums">
+            <p className="shrink-0 pr-8 text-caption text-muted-foreground tabular-nums">
               {ratedCount} of {draft.length} rated
             </p>
           </DialogHeader>
@@ -345,35 +358,66 @@ export function SkillBatchAssessDialog({ open, onOpenChange, skills, onSave }: S
                   })}
                 </div>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!dirty || pending}
-                onClick={() => setConfirmReset(true)}
-              >
-                <RotateCcw aria-hidden className="size-3.5" />
-                Reset
-              </Button>
+              {dirty && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => setConfirmReset(true)}
+                >
+                  <RotateCcw aria-hidden className="size-3.5" />
+                  Reset
+                </Button>
+              )}
             </div>
 
             {showDomainTabs && (
-              <Tabs value={category} onValueChange={(value) => setCategory(value as SkillCategory)}>
-                <TabsList
-                  variant="line"
-                  className="flex h-auto w-full flex-nowrap items-center gap-x-1 gap-y-1 overflow-x-auto p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible group-data-horizontal/tabs:h-auto"
+              <div className="relative flex items-center">
+                {canScrollTabsLeft && (
+                  <button
+                    type="button"
+                    aria-label="Scroll categories left"
+                    onClick={() => scrollDomainTabs("left")}
+                    className="absolute left-0 z-10 flex h-full cursor-pointer items-center bg-gradient-to-r from-card via-card/95 to-transparent pr-3 pl-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <ChevronLeft aria-hidden className="size-4" />
+                  </button>
+                )}
+                <Tabs
+                  value={category}
+                  onValueChange={(value) => setCategory(value as SkillCategory)}
+                  className="w-full min-w-0"
                 >
-                  {SKILL_CATEGORIES.map((c) => (
-                    <TabsTrigger
-                      key={c.id}
-                      value={c.id}
-                      className="h-auto flex-none py-1.5 whitespace-nowrap group-data-horizontal/tabs:after:bottom-0"
-                    >
-                      {c.label}{" "}
-                      <span className="tabular-nums text-muted-foreground">{countFor(c.id)}</span>
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-              </Tabs>
+                  <TabsList
+                    ref={tabsListRef}
+                    variant="line"
+                    onScroll={updateTabsScrollState}
+                    className="flex h-auto w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden group-data-horizontal/tabs:h-auto"
+                  >
+                    {SKILL_CATEGORIES.map((c) => (
+                      <TabsTrigger
+                        key={c.id}
+                        ref={registerTab(c.id)}
+                        value={c.id}
+                        className="h-auto shrink-0 flex-none py-1.5 whitespace-nowrap group-data-horizontal/tabs:after:bottom-0"
+                      >
+                        {c.label}{" "}
+                        <span className="text-xs text-muted-foreground tabular-nums">{countFor(c.id)}</span>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
+                {canScrollTabsRight && (
+                  <button
+                    type="button"
+                    aria-label="Scroll categories right"
+                    onClick={() => scrollDomainTabs("right")}
+                    className="absolute right-0 z-10 flex h-full cursor-pointer items-center bg-gradient-to-l from-card via-card/95 to-transparent pl-3 pr-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <ChevronRight aria-hidden className="size-4" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -463,7 +507,11 @@ export function SkillBatchAssessDialog({ open, onOpenChange, skills, onSave }: S
                 Cancel
               </Button>
               <Button type="button" disabled={!dirty || pending} onClick={save}>
-                {pending ? "Saving…" : "Save ratings"}
+                {pending
+                  ? "Saving…"
+                  : dirty
+                    ? `Save ${pluralize(changedIds.size, "rating")}`
+                    : "Save ratings"}
               </Button>
             </div>
           </div>

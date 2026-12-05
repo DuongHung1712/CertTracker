@@ -117,12 +117,27 @@ describe("MePage product tour", () => {
     );
   });
 
-  it("renders a header replay link to /me?tour=1 for linked members", async () => {
+  it("renders a header replay link to /me?tour=1 and Export menu trigger for linked members", async () => {
     const html = await renderMePage();
 
     expect(html).toContain("How to add a certificate");
     expect(html).toContain('href="/me?tour=1"');
     expect(html).toContain('data-tour="my-learning-tour"');
+    expect(html).toContain(">Export<");
+    expect(html).not.toContain("Export CSV");
+  });
+
+  it("does not render Export for admin or manager roles", async () => {
+    getCurrentUser.mockResolvedValue({
+      id: "u3",
+      email: "manager@certtracker.test",
+      role: "manager",
+      memberId: "m3",
+      toursSeen: ["my-learning"],
+    });
+
+    const html = await renderMePage();
+    expect(html).not.toContain(">Export<");
   });
 
   it("does not render ProductTour or the replay link when the user has no linked member", async () => {

@@ -7,9 +7,9 @@ import { MemberKpiCards } from "./member-kpi-cards";
 const render = (records: Parameters<typeof calculateMemberKpis>[0]) =>
   renderToStaticMarkup(<MemberKpiCards kpis={calculateMemberKpis(records)} />);
 
-// Value of the tile whose `dt` text is exactly `label` (the e2e lookup works the same way).
+// Value of the tile whose label link text is exactly `label`.
 function tileValue(html: string, label: string): string | undefined {
-  const tile = new RegExp(`<dt[^>]*>.*?>\\s*${label}\\s*</a></dt>.*?<dd[^>]*>(\\d+)</dd>`, "s").exec(html);
+  const tile = new RegExp(`<p[^>]*>.*?>\\s*${label}\\s*</a></p>.*?<p[^>]*data-slot="kpi-value"[^>]*>(\\d+)</p>`, "s").exec(html);
   return tile?.[1];
 }
 
@@ -39,7 +39,8 @@ describe("MemberKpiCards tiles", () => {
       makeRecord({ id: "c", certificateKind: "completion", status: "in_progress", expiryStatus: "N/A", daysToExpiry: null }),
     ]);
     expect(tileValue(html, "Valid")).toBe("2");
-    expect(html).toContain("1 exam certificate · 1 course certificate");
+    expect(html).toContain(">1 exam certificate<");
+    expect(html).toContain(">1 course certificate<");
   });
 
   it("Valid says None yet when nothing is valid or waiting", () => {
@@ -57,7 +58,7 @@ describe("MemberKpiCards tiles", () => {
     const soon = render([doneRecord(20, { id: "a" })]);
     expect(soon).toContain("Next: AWS Solutions Architect Associate");
     expect(soon).toContain("20 days left");
-    expect(render([doneRecord(300)])).toContain("Nothing due in 60 days");
+    expect(render([doneRecord(300)])).toContain("No renewals due in 60 days");
   });
 
   it("In progress names the item furthest along with its percentage", () => {
@@ -95,7 +96,8 @@ describe("MemberKpiCards: waiting for approval", () => {
   it("Valid leaves out the waiting item and its summary says how many wait", () => {
     const html = render([doneRecord(120, { id: "a" }), waiting]);
     expect(tileValue(html, "Valid")).toBe("1");
-    expect(html).toContain("1 exam certificate · 0 course certificates · 1 waiting for approval");
+    expect(html).toContain(">0 course certificates<");
+    expect(html).toContain(">1 waiting for approval<");
   });
 
   it("links the waiting part to the waiting view", () => {
@@ -121,6 +123,17 @@ describe("MemberKpiCards: waiting for approval", () => {
       <MemberKpiCards kpis={calculateMemberKpis([])} learningError="Could not load learning" />,
     );
     expect(html).toContain("Could not load");
-    expect(html).toContain(">—</dd>");
+    expect(html).toContain(">—</p>");
+  });
+
+  it("uses valid <ul>/<li> markup without nested <dl>/<dt>/<dd> and wraps summaries up to 2 lines", () => {
+    const html = render([doneRecord(20, { id: "a" })]);
+    expect(html).toContain("<ul ");
+    expect(html).toContain("<li ");
+    expect(html).not.toContain("<dl");
+    expect(html).not.toContain("<dt");
+    expect(html).not.toContain("<dd");
+    expect(html).toContain("line-clamp-2 break-words");
+    expect(html).toContain('title="Next: AWS Solutions Architect Associate"');
   });
 });

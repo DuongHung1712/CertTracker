@@ -2,7 +2,8 @@ import { navForUser, type NavItem } from "@/components/app-shell/nav";
 import type { Role } from "@/components/status/labels";
 
 export type TourStep = {
-  selector: string;
+  /** Omit to render a centred welcome modal without highlighting a target element. */
+  selector?: string;
   title: string;
   description: string;
 };
@@ -54,7 +55,6 @@ export function dashboardTourSteps(role: Role, hasMember: boolean): TourStep[] {
 
   const steps: TourStep[] = [
     {
-      selector: "#main-content",
       title: "Welcome to CertTracker",
       description: isLeader
         ? "Your dashboard: your team's certificates, expiries and progress."

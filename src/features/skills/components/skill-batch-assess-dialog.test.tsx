@@ -27,7 +27,7 @@ describe("SkillBatchAssessDialog", () => {
 
   afterEach(cleanup);
 
-  it("renders header, counter, disabled Save/Reset when clean, and backend skills by default", () => {
+  it("renders header, counter with spacing, single-row scrollable tabs, hidden Reset and disabled Save when clean", () => {
     render(
       <SkillBatchAssessDialog
         open={true}
@@ -38,10 +38,21 @@ describe("SkillBatchAssessDialog", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Rate skills" })).toBeDefined();
-    expect(screen.getByText(/^\d+ of \d+ rated$/)).toBeDefined();
-    expect((screen.getByRole("button", { name: "Reset" }) as HTMLButtonElement).disabled).toBe(true);
+    const counter = screen.getByText(/^\d+ of \d+ rated$/);
+    expect(counter).toBeDefined();
+    expect(counter.className).toContain("pr-8");
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
     expect((screen.getByRole("button", { name: "Save ratings" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Distributed Systems & Resilient Messaging")).toBeDefined();
+
+    // H1 & E2: category tabs stay on one horizontally scrollable row
+    const tablist = screen.getByRole("tablist");
+    expect(tablist.className).toContain("flex-nowrap");
+    expect(tablist.className).toContain("overflow-x-auto");
+    expect(tablist.className).not.toContain("sm:flex-wrap");
+    const firstTab = screen.getAllByRole("tab")[0];
+    expect(firstTab.className).toContain("shrink-0");
+    expect(firstTab.className).toContain("whitespace-nowrap");
   });
 
   it("switches domain tabs and displays corresponding skills", async () => {
@@ -76,9 +87,10 @@ describe("SkillBatchAssessDialog", () => {
 
     // Change skill 0 from level 2 -> level 0, and skill 2 from level 0 -> level 4 (skill 3 stays 0)
     await user.click(screen.getAllByRole("radio", { name: /Level 0/i })[0]);
+    expect(screen.getByRole("button", { name: "Save 1 rating" })).toBeDefined();
     await user.click(screen.getAllByRole("radio", { name: /Level 4/i })[2]);
 
-    const saveBtn = screen.getByRole("button", { name: "Save ratings" }) as HTMLButtonElement;
+    const saveBtn = screen.getByRole("button", { name: "Save 2 ratings" }) as HTMLButtonElement;
     expect(saveBtn.disabled).toBe(false);
     expect(screen.getByText("2 skills changed. Save to update your profile.")).toBeDefined();
 
@@ -115,15 +127,19 @@ describe("SkillBatchAssessDialog", () => {
     );
 
     await user.click(screen.getAllByRole("radio", { name: /Level 3/i })[0]);
-    await user.click(screen.getByRole("button", { name: "Save ratings" }));
+    await user.click(screen.getByRole("button", { name: "Save 1 rating" }));
 
     expect((screen.getByRole("button", { name: "Saving…" }) as HTMLButtonElement).disabled).toBe(true);
     resolveSave(false);
 
     await waitFor(() =>
-      expect((screen.getByRole("button", { name: "Save ratings" }) as HTMLButtonElement).disabled).toBe(false),
+      expect((screen.getByRole("button", { name: "Save 1 rating" }) as HTMLButtonElement).disabled).toBe(false),
     );
     expect(handleOpenChange).not.toHaveBeenCalledWith(false);
+    // X2: failed save preserves Changed state, Reset button, and Edited badge
+    expect(screen.getByRole("button", { name: "Changed (1)" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Reset" })).toBeDefined();
+    expect(screen.getByText("Edited")).toBeDefined();
   });
 
   it("resets unsaved changes back to initial ratings via Reset button", async () => {
@@ -139,10 +155,13 @@ describe("SkillBatchAssessDialog", () => {
       />,
     );
 
-    const resetBtn = screen.getByRole("button", { name: "Reset" }) as HTMLButtonElement;
-    expect(resetBtn.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
 
     await user.click(screen.getAllByRole("radio", { name: /Level 5/i })[0]);
+    await user.click(screen.getAllByRole("radio", { name: /Level 4/i })[1]);
+    await user.click(screen.getAllByRole("radio", { name: /Level 3/i })[2]);
+    expect(screen.getByRole("button", { name: "Save 3 ratings" })).toBeDefined();
+    const resetBtn = screen.getByRole("button", { name: "Reset" }) as HTMLButtonElement;
     expect(resetBtn.disabled).toBe(false);
 
     await user.click(resetBtn);
@@ -150,7 +169,8 @@ describe("SkillBatchAssessDialog", () => {
     expect(within(confirmDialog).getByText("Reset unsaved ratings?")).toBeDefined();
     await user.click(within(confirmDialog).getByRole("button", { name: "Reset" }));
 
-    expect(resetBtn.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Reset" })).toBeNull();
+    expect((screen.getByRole("button", { name: "Save ratings" }) as HTMLButtonElement).disabled).toBe(true);
     expect(toast.success).toHaveBeenCalledWith("Ratings reset");
   });
 
@@ -278,7 +298,7 @@ describe("SkillBatchAssessDialog", () => {
     expect(screen.getByRole("tab", { name: /Backend & Systems 0\/2/i })).toBeDefined();
     expect(screen.getByText("Edited")).toBeDefined();
 
-    await user.click(screen.getByRole("button", { name: "Save ratings" }));
+    await user.click(screen.getByRole("button", { name: "Save 1 rating" }));
     await waitFor(() => expect(handleSave).toHaveBeenCalledTimes(1));
     expect(handleSave.mock.calls[0][0]).toEqual([
       expect.objectContaining({ id: twoSkills[0].id, currentLevel: 0, isSaved: true }),
@@ -359,5 +379,51 @@ describe("SkillBatchAssessDialog", () => {
     expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
     await user.click(toggleBtn);
     expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("scrolls the newly active domain tab into view on click or ArrowRight (TC-04)", async () => {
+    const user = userEvent.setup();
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    try {
+      render(
+        <SkillBatchAssessDialog
+          open={true}
+          onOpenChange={vi.fn()}
+          skills={SKILL_FIXTURES}
+          onSave={vi.fn()}
+        />,
+      );
+
+      await user.click(screen.getByRole("tab", { name: /Frontend & Web/i }));
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest",
+      });
+
+      scrollIntoViewMock.mockClear();
+      // Programmatic domain advance ("Next:" button) also scrolls the newly active tab into view
+      await user.click(screen.getByRole("button", { name: /^Next:/i }));
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest",
+      });
+
+      // Keyboard navigation (focus moving onto a tab via ArrowRight) also scrolls that tab into view
+      scrollIntoViewMock.mockClear();
+      const fourthTab = screen.getAllByRole("tab")[3];
+      fourthTab.focus();
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest",
+      });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+    }
   });
 });
