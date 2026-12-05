@@ -55,7 +55,55 @@ describe("RecordsTable kind filter", () => {
     const addButton = screen.getByRole("button", { name: "Add certificate" });
     expect(addButton).toBeTruthy();
     expect(addButton.getAttribute("data-tour")).toBe("add-certificate");
+    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeNull();
+  });
+
+  it("self mode: uses compact w-fit scrollable sub-tabs without wrapping", () => {
+    render(table("self"));
+    const tablist = screen.getByRole("tablist");
+    expect(tablist.classList.contains("w-fit")).toBe(true);
+    expect(tablist.classList.contains("overflow-x-auto")).toBe(true);
+    expect(tablist.classList.contains("flex-wrap")).toBe(false);
+    expect(tablist.classList.contains("w-full")).toBe(false);
+    expect(screen.getByRole("tab", { name: "Exam certificates (1)" }).className).toContain("whitespace-nowrap");
+  });
+
+  it("self mode: shows ADD_HINT only when records is empty, not when filters match nothing", async () => {
+    const view = render(table("self", []));
     expect(screen.getByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeTruthy();
+    expect(screen.getByText("Nothing added yet")).toBeTruthy();
+    view.unmount();
+
+    render(table("self"));
+    await userEvent.type(screen.getByRole("searchbox"), "no-such-cert-xyz");
+    expect(screen.getByText("Nothing found")).toBeTruthy();
+    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeNull();
+  });
+
+  it("omits pending catalogue badge in Certificate cell, keeps subtitle 'Provider · Course certificate', and retains rejected badge", () => {
+    render(
+      table("self", [
+        makeRecord({
+          id: "p1",
+          certificateName: "Claude 101",
+          certificateKind: "completion",
+          providerName: "Anthropic",
+          approval: "waiting",
+          certificateCatalogueStatus: "pending",
+        }),
+        makeRecord({
+          id: "r1",
+          certificateName: "Old Cert",
+          certificateKind: "exam",
+          approval: "returned",
+          certificateCatalogueStatus: "rejected",
+        }),
+      ]),
+    );
+    expect(screen.queryByText("Awaiting admin approval")).toBeNull();
+    expect(screen.getByText("Anthropic · Course certificate")).toBeTruthy();
+    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+    expect(screen.getByText("Rejected")).toBeTruthy();
   });
 
   it("team mode: a Kind select, not tabs", async () => {

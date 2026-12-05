@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, Info, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, Sparkles } from "lucide-react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -23,7 +23,6 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
-import { CatalogueStatusBadge } from "@/components/status/record-status";
 import { ProposeCertificateDialog } from "@/features/certificates/components/propose-certificate-dialog";
 import { findProviderId, type CertificateSuggestion } from "@/features/records/ai-read";
 import { AiFileCard } from "@/features/records/components/ai-file-card";
@@ -581,6 +580,7 @@ export function RecordSheet({
 
   const isNewlyProposed = !!certificate && proposedCertificates.some((p) => p.id === certificate.id);
   const isExistingPending = !!certificate && certificate.catalogueStatus === "pending" && !isNewlyProposed;
+  const isUnmatchedAi = !!(aiRead && !certificateId);
 
   const aiResultCard =
     holdsAiValue("certificateId") && certificate ? (
@@ -610,17 +610,14 @@ export function RecordSheet({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 rounded-md bg-background/80 border border-destructive/20 px-2.5 py-1.5 text-caption text-muted-foreground">
-            <Info className="size-3.5 text-destructive shrink-0" aria-hidden="true" />
-            <span>
-              {isCompletion
-                ? "This course certificate is already on this list."
-                : duplicate.issuedDate
-                  ? `Already added on ${formatDate(duplicate.issuedDate)}.`
-                  : "Already added on this list."}{" "}
-              Edit the existing entry instead of creating a duplicate.
-            </span>
-          </div>
+          <p className="text-caption text-muted-foreground">
+            {isCompletion
+              ? "This course certificate is already on this list."
+              : duplicate.issuedDate
+                ? `Already added on ${formatDate(duplicate.issuedDate)}.`
+                : "Already added on this list."}{" "}
+            Edit the existing entry instead of creating a duplicate.
+          </p>
 
           <div className="flex items-center gap-2 pt-0.5 flex-wrap">
             {onEditExisting && (
@@ -673,17 +670,14 @@ export function RecordSheet({
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 rounded-md bg-muted/60 border border-border/60 px-2.5 py-1.5 text-caption text-muted-foreground">
-            <div className="flex items-center gap-2 min-w-0">
-              <Info className="size-3.5 text-primary shrink-0" aria-hidden="true" />
-              <span>
-                {isNewlyProposed || isExistingPending
-                  ? "Awaiting admin approval · Selected in the form below."
-                  : existingForCert?.issuedDate
-                    ? `Auto-selected as a renewal (previous date: ${formatDate(existingForCert.issuedDate)}).`
-                    : "Auto-selected in the form below."}
-              </span>
-            </div>
+          <div className="flex items-center justify-between gap-2 text-caption text-muted-foreground">
+            <p className="min-w-0">
+              {isNewlyProposed || isExistingPending
+                ? "Selected in the form below."
+                : existingForCert?.issuedDate
+                  ? `Auto-selected as a renewal (previous date: ${formatDate(existingForCert.issuedDate)}).`
+                  : "Auto-selected in the form below."}
+            </p>
             <Button
               type="button"
               variant="link"
@@ -722,16 +716,13 @@ export function RecordSheet({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 rounded-md bg-muted/60 border border-border/60 px-2.5 py-1.5 text-caption text-muted-foreground">
-          <Info className="size-3.5 text-primary shrink-0" aria-hidden="true" />
-          <span>
-            {canPropose
-              ? "This certificate is not in the catalogue yet. Propose it now to add it."
-              : canAddToCatalogue
-                ? "This certificate is not in the catalogue yet. Add it in the Catalogue first."
-                : "This certificate is not in the catalogue yet. Ask an admin to add it."}
-          </span>
-        </div>
+        <p className="text-caption text-muted-foreground">
+          {canPropose
+            ? "This certificate is not in the catalogue yet. Propose it now to add it."
+            : canAddToCatalogue
+              ? "This certificate is not in the catalogue yet. Add it in the Catalogue first."
+              : "This certificate is not in the catalogue yet. Ask an admin to add it."}
+        </p>
 
         <div className="flex items-center gap-2 pt-0.5 flex-wrap">
           {canPropose && (
@@ -827,11 +818,11 @@ export function RecordSheet({
               <Tabs value={kind} onValueChange={(next) => handleKindChange(next as CertificateKind)}>
                 <TabsList aria-labelledby="record-kind-label" className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto">
                   {ADD_KIND_CHOICES.map((choice) => (
-                    <TabsTrigger key={choice.kind} value={choice.kind} className="px-2 whitespace-normal gap-1.5">
-                      <span>{choice.label}</span>
+                    <TabsTrigger key={choice.kind} value={choice.kind} className="min-w-0 gap-1 px-1.5 whitespace-nowrap">
+                      <span className="truncate">{choice.label}</span>
                       {aiSuggestion?.kind === choice.kind && (
                         <span
-                          className="inline-flex items-center rounded-sm bg-primary/10 px-1.5 py-0.5 text-primary"
+                          className="inline-flex shrink-0 items-center rounded-sm bg-primary/10 px-1 py-0.5 text-primary in-data-active:bg-primary-foreground/20 in-data-active:text-primary-foreground"
                           aria-hidden="true"
                           title="Detected by AI"
                         >
@@ -843,7 +834,9 @@ export function RecordSheet({
                 </TabsList>
               </Tabs>
             )}
-            <FieldDescription>{ADD_KIND_CHOICES.find((choice) => choice.kind === kind)?.hint}</FieldDescription>
+            <FieldDescription className="text-caption">
+              {ADD_KIND_CHOICES.find((choice) => choice.kind === kind)?.hint}
+            </FieldDescription>
             {aiSuggestion && aiSuggestion.kind !== kind && (
               <div className="flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-caption mt-1">
                 <span className="flex items-center gap-1.5 text-foreground">
@@ -889,16 +882,11 @@ export function RecordSheet({
             </Field>
           )}
           <Field data-tour="record-certificate">
-            <div className="flex items-center justify-between">
-              <FieldLabel htmlFor="record-certificate">
-                {kind === "exam" ? "Certificate" : "Course certificate"}
-                <RequiredMark />
-                {aiMark("certificateId")}
-              </FieldLabel>
-              {certificate?.catalogueStatus && certificate.catalogueStatus !== "approved" && (
-                <CatalogueStatusBadge status={certificate.catalogueStatus} />
-              )}
-            </div>
+            <FieldLabel htmlFor="record-certificate">
+              {kind === "exam" ? "Certificate" : "Course certificate"}
+              <RequiredMark />
+              {aiMark("certificateId")}
+            </FieldLabel>
             <EntityCombobox
               id="record-certificate"
               value={certificateId}
@@ -908,7 +896,7 @@ export function RecordSheet({
               }}
               options={kindCertificates}
               className={aiFieldBorder("certificateId")}
-              placeholder={aiRead && !certificateId ? "Or choose an existing certificate from catalogue" : kind === "exam" ? "Choose a certificate" : "Choose a course certificate"}
+              placeholder={isUnmatchedAi ? "Choose from catalogue" : kind === "exam" ? "Choose a certificate" : "Choose a course certificate"}
               emptyText={kind === "exam" ? "No certificates found" : "No course certificates found"}
               emptyAction={
                 canPropose
@@ -920,7 +908,7 @@ export function RecordSheet({
               }
               aria-invalid={!!errors.certificateId}
               aria-required
-              aria-describedby="record-certificate-hint"
+              aria-describedby={isUnmatchedAi && canPropose ? undefined : "record-certificate-hint"}
             />
             {certificate?.catalogueStatus === "pending" && (
               <p className="text-caption text-muted-foreground">
@@ -937,32 +925,34 @@ export function RecordSheet({
                 )}
               </div>
             )}
-            <FieldDescription id="record-certificate-hint">
-              {canAddToCatalogue ? (
-                <>
-                  Cannot find yours?{" "}
-                  <Link href="/courses" className="underline underline-offset-2">
-                    Add it in the Catalogue
-                  </Link>
-                  .
-                </>
-              ) : canPropose ? (
-                <span className="flex flex-wrap items-center gap-1.5">
-                  <span>Cannot find yours?</span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="h-auto p-0 text-caption font-medium text-primary underline underline-offset-2"
-                    onClick={() => handleOpenPropose()}
-                  >
-                    + {kind === "exam" ? "Propose a new certificate" : "Propose a new course certificate"}
-                  </Button>
-                </span>
-              ) : (
-                "Cannot find it? Ask an admin to add it to the Catalogue."
-              )}
-            </FieldDescription>
+            {!(isUnmatchedAi && canPropose) && (
+              <FieldDescription id="record-certificate-hint">
+                {canAddToCatalogue ? (
+                  <>
+                    Cannot find yours?{" "}
+                    <Link href="/courses" className="underline underline-offset-2">
+                      Add it in the Catalogue
+                    </Link>
+                    .
+                  </>
+                ) : canPropose ? (
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span>Cannot find yours?</span>
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 text-caption font-medium text-primary underline underline-offset-2"
+                      onClick={() => handleOpenPropose()}
+                    >
+                      + {kind === "exam" ? "Propose a new certificate" : "Propose a new course certificate"}
+                    </Button>
+                  </span>
+                ) : (
+                  "Cannot find it? Ask an admin to add it to the Catalogue."
+                )}
+              </FieldDescription>
+            )}
             <FieldError errors={[errors.certificateId && kind === "completion" ? { ...errors.certificateId, message: "Choose a course certificate" } : errors.certificateId]} />
           </Field>
           <Field data-tour="record-issued">
@@ -1108,34 +1098,42 @@ export function RecordSheet({
               {errors.root.message}
             </p>
           )}
-          <SheetFooter className="sticky bottom-0 mt-auto flex-row items-center justify-between gap-2 border-t border-border bg-popover px-0 pt-2 pb-4">
-            {editing && canDeleteCurrent ? (
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={deleting}
-                onClick={() => setConfirmDelete(true)}
-              >
-                Delete
-              </Button>
-            ) : (
-              <span />
+          <SheetFooter className="sticky bottom-0 mt-auto flex-col gap-1.5 border-t border-border bg-popover px-0 pt-2 pb-4">
+            {isUnmatchedAi && (
+              <p id="record-save-hint" className="text-right text-caption text-muted-foreground">
+                Choose or propose a certificate to save
+              </p>
             )}
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOpenChange(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                data-tour="record-save"
-                disabled={form.formState.isSubmitting || !!duplicate || aiReading}
-              >
-                {form.formState.isSubmitting ? "Saving…" : "Save"}
-              </Button>
+            <div className="flex w-full items-center justify-between gap-2">
+              {editing && canDeleteCurrent ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  Delete
+                </Button>
+              ) : (
+                <span />
+              )}
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleOpenChange(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  data-tour="record-save"
+                  disabled={form.formState.isSubmitting || !!duplicate || aiReading || isUnmatchedAi}
+                  aria-describedby={isUnmatchedAi ? "record-save-hint" : undefined}
+                >
+                  {form.formState.isSubmitting ? "Saving…" : "Save"}
+                </Button>
+              </div>
             </div>
           </SheetFooter>
         </form>

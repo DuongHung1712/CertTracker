@@ -211,14 +211,14 @@ export function MemberCertificatesList({
 
         {records.length > 0 && (
           <Tabs value={tab} onValueChange={(val) => setTab(val as MemberTab)} className="w-full">
-            <TabsList className="h-auto w-full flex-wrap gap-1 overflow-visible rounded-md bg-muted/60 p-1 group-data-horizontal/tabs:h-auto sm:w-fit">
-              <TabsTrigger value="all" className="h-auto min-h-8 py-1.5 text-caption">
+            <TabsList className="h-auto w-fit max-w-full flex-wrap justify-start gap-1 overflow-visible rounded-md bg-muted/60 p-1 group-data-horizontal/tabs:h-auto">
+              <TabsTrigger value="all" className="h-auto min-h-8 flex-none whitespace-nowrap px-3 py-1.5 text-caption">
                 {`All (${tabCounts.all})`}
               </TabsTrigger>
-              <TabsTrigger value="valid" className="h-auto min-h-8 py-1.5 text-caption">
+              <TabsTrigger value="valid" className="h-auto min-h-8 flex-none whitespace-nowrap px-3 py-1.5 text-caption">
                 {`Valid (${tabCounts.valid})`}
               </TabsTrigger>
-              <TabsTrigger value="expiring" className="h-auto min-h-8 py-1.5 whitespace-normal text-center text-caption">
+              <TabsTrigger value="expiring" className="h-auto min-h-8 flex-none whitespace-nowrap px-3 py-1.5 text-caption">
                 {`Expiring within 60 days (${tabCounts.expiring})`}
               </TabsTrigger>
             </TabsList>

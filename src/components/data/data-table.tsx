@@ -93,6 +93,7 @@ export function DataTable<TData, TValue>({
   const { pageIndex, pageSize: currentPageSize } = table.getState().pagination;
   const totalRows = table.getPrePaginationRowModel().rows.length;
   const showFooter = !isLoading && !error;
+  const showPaginationButtons = table.getPageCount() > 1;
 
   return (
     <div className="flex flex-col gap-2">
@@ -231,38 +232,42 @@ export function DataTable<TData, TValue>({
       {showFooter && (
         <div className="flex items-center justify-end gap-2 text-caption text-muted-foreground">
           <span className="tabular-nums">{pageRangeLabel(pageIndex, currentPageSize, totalRows)}</span>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Previous page"
-                  onClick={() => table.previousPage()}
-                  disabled={!table.getCanPreviousPage()}
-                >
-                  <ChevronLeft aria-hidden />
-                </Button>
-              }
-            />
-            <TooltipContent side="top">Previous page</TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Next page"
-                  onClick={() => table.nextPage()}
-                  disabled={!table.getCanNextPage()}
-                >
-                  <ChevronRight aria-hidden />
-                </Button>
-              }
-            />
-            <TooltipContent side="top">Next page</TooltipContent>
-          </Tooltip>
+          {showPaginationButtons && (
+            <>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Previous page"
+                      onClick={() => table.previousPage()}
+                      disabled={!table.getCanPreviousPage()}
+                    >
+                      <ChevronLeft aria-hidden />
+                    </Button>
+                  }
+                />
+                <TooltipContent side="top">Previous page</TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Next page"
+                      onClick={() => table.nextPage()}
+                      disabled={!table.getCanNextPage()}
+                    >
+                      <ChevronRight aria-hidden />
+                    </Button>
+                  }
+                />
+                <TooltipContent side="top">Next page</TooltipContent>
+              </Tooltip>
+            </>
+          )}
         </div>
       )}
     </div>

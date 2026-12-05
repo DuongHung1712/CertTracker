@@ -328,7 +328,7 @@ describe("RecordSheet proposal and delete", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
-  it("renders Pending Approval badge and note when a pending certificate is selected", () => {
+  it("renders a single awaiting admin approval note when a pending certificate is selected", () => {
     const pendingCert: CertificateChoice = {
       id: "c-pending",
       label: "Pending AWS Specialty",
@@ -343,14 +343,13 @@ describe("RecordSheet proposal and delete", () => {
         editing={null}
         memberOptions={[]}
         certificateOptions={[...CERTIFICATES, pendingCert]}
-       
         showCompanyFields={false}
         fixedMemberId="m1"
         presetCertificateId="c-pending"
       />,
     );
-    expect(screen.getByText("Awaiting admin approval")).toBeTruthy();
-    expect(screen.getByText(/This item is awaiting admin approval/)).toBeTruthy();
+    expect(screen.getAllByText(/awaiting admin approval/i)).toHaveLength(1);
+    expect(screen.getByText(/This item is awaiting admin approval\. You can still save it\./)).toBeTruthy();
   });
 });
 

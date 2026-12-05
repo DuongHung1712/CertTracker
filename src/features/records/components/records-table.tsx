@@ -13,7 +13,6 @@ import { EXPIRY_STATUSES, expiryMeta } from "@/components/status/expiry";
 import { ExpiryBadge } from "@/components/status/expiry-badge";
 import { NO_TEAM_LABEL } from "@/components/status/labels";
 import { ApprovalBadge, CatalogueStatusBadge } from "@/components/status/record-status";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -276,41 +275,43 @@ export function RecordsTable({
       {
         accessorKey: "certificateName",
         header: "Certificate",
-        cell: ({ row }) => (
-          // Name alone on the first line so it gets the width; kind, proposal state and path go underneath.
-          <div className={cn("flex flex-col gap-0.5", isTeam ? "max-w-md" : "max-w-[200px] sm:max-w-md")}>
-            <span className="flex min-w-0">
-              {isTeam ? (
-                <span className="truncate" title={row.original.certificateName}>
-                  {row.original.certificateName}
+        cell: ({ row }) => {
+          const kindLabel = CERTIFICATE_KIND_LABEL[row.original.certificateKind];
+          const path = learningPath(row.original);
+          const subtitle = path ? `${path} · ${kindLabel}` : kindLabel;
+          return (
+            // Name alone on the first line so it gets the width; path, kind and rejected proposal state go underneath.
+            <div className={cn("flex flex-col gap-0.5", isTeam ? "max-w-md" : "max-w-[200px] sm:max-w-md")}>
+              <span className="flex min-w-0">
+                {isTeam ? (
+                  <span className="truncate" title={row.original.certificateName}>
+                    {row.original.certificateName}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="truncate text-left font-medium hover:underline"
+                    title={row.original.certificateName}
+                    onClick={() => {
+                      setEditingId(row.original.id);
+                      setSheetOpen(true);
+                    }}
+                  >
+                    {row.original.certificateName}
+                  </button>
+                )}
+              </span>
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="truncate text-caption text-muted-foreground" title={subtitle}>
+                  {subtitle}
                 </span>
-              ) : (
-                <button
-                  type="button"
-                  className="truncate text-left font-medium hover:underline"
-                  title={row.original.certificateName}
-                  onClick={() => {
-                    setEditingId(row.original.id);
-                    setSheetOpen(true);
-                  }}
-                >
-                  {row.original.certificateName}
-                </button>
-              )}
-            </span>
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" className="shrink-0 rounded-sm">
-                {CERTIFICATE_KIND_LABEL[row.original.certificateKind]}
-              </Badge>
-              <CatalogueStatusBadge status={row.original.certificateCatalogueStatus} />
-              {learningPath(row.original) && (
-                <span className="truncate text-caption text-muted-foreground" title={learningPath(row.original) ?? undefined}>
-                  {learningPath(row.original)}
-                </span>
-              )}
-            </span>
-          </div>
-        ),
+                {row.original.certificateCatalogueStatus === "rejected" && (
+                  <CatalogueStatusBadge status="rejected" />
+                )}
+              </span>
+            </div>
+          );
+        },
         meta: isTeam ? undefined : stickyName,
       },
       {
@@ -482,10 +483,10 @@ export function RecordsTable({
   return (
     <div className="flex flex-col gap-3">
       {!isTeam && records.length > 0 && (
-        <Tabs value={kindFilter} onValueChange={(value) => setKindFilter(value as KindFilter)}>
-          <TabsList className="flex w-full flex-wrap gap-1 group-data-horizontal/tabs:h-auto">
+        <Tabs value={kindFilter} onValueChange={(value) => setKindFilter(value as KindFilter)} className="min-w-0 max-w-full">
+          <TabsList className="w-fit max-w-full flex-none gap-1 overflow-x-auto">
             {KIND_FILTERS.map((kind) => (
-              <TabsTrigger key={kind} value={kind}>
+              <TabsTrigger key={kind} value={kind} className="flex-none whitespace-nowrap">
                 {`${KIND_FILTER_LABEL[kind]} (${counts[kind]})`}
               </TabsTrigger>
             ))}
@@ -637,7 +638,7 @@ export function RecordsTable({
           </Button>
         </p>
       )}
-      {!isTeam && <p className="text-caption text-muted-foreground">{ADD_HINT}</p>}
+      {!isTeam && records.length === 0 && <p className="text-caption text-muted-foreground">{ADD_HINT}</p>}
       {selectedIds.length > 0 && (
         <div className="flex items-center gap-2 rounded-lg border bg-muted px-3 py-1.5 text-table" role="region" aria-label="Bulk actions">
           <span>{selectedIds.length} selected</span>

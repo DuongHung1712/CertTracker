@@ -126,6 +126,8 @@ export function ProductTour({
         animate: !prefersReducedMotion,
         // A click on a highlighted nav link would leave the page and end the tour unsaved.
         disableActiveInteraction: true,
+        // Require explicit Skip tour / close button so accidental outside clicks do not end the tour.
+        overlayClickBehavior: "none",
         allowKeyboardControl: keyboard,
         nextBtnText: "Next",
         prevBtnText: "Back",

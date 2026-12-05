@@ -257,7 +257,7 @@ export function LearningSheet({
             ))}
           </TabsList>
         </Tabs>
-        <FieldDescription>{forSelf ? activeGoal?.selfHint : activeGoal?.teamHint}</FieldDescription>
+        <FieldDescription className="text-caption">{forSelf ? activeGoal?.selfHint : activeGoal?.teamHint}</FieldDescription>
       </Field>
       {goal === "exam" && (
         <Field data-tour="learning-exam">

@@ -210,15 +210,62 @@ describe("RecordSheet: what is still needed", () => {
 });
 
 describe("RecordSheet: a certificate that is not in the catalogue", () => {
-  it("shows what the AI read and opens the proposal with it filled in", async () => {
+  it("shows what the AI read, hides duplicate propose link, disables Save with hint, and opens the proposal with it filled in", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
     render(<RecordSheet {...base} editing={null} aiReaderEnabled />);
     await chooseFile();
     await waitFor(() => expect(screen.getByText(/not in the catalogue/i)).toBeTruthy());
     expect(screen.getByText(/Introduction to subagents/)).toBeTruthy();
+    expect(certificateBox().placeholder).toBe("Choose from catalogue");
+    expect(screen.queryByRole("button", { name: /\+ propose a new/i })).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().getAttribute("aria-describedby")).toBe("record-save-hint");
+    expect(screen.getByText("Choose or propose a certificate to save")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /propose it/i }));
     expect(((await screen.findByLabelText(/^Course certificate name/)) as HTMLInputElement).value).toBe("Introduction to subagents");
     expect((screen.getByLabelText(/^Provider name/) as HTMLInputElement).value).toBe("Anthropic");
+  });
+
+  it("keeps Ask an admin hint and disables Save when unmatched and cannot propose", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
+    render(<RecordSheet {...base} viewerMemberId={null} editing={null} aiReaderEnabled />);
+    await chooseFile();
+    await waitFor(() => expect(screen.getByText(/not in the catalogue/i)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /propose it/i })).toBeNull();
+    expect(screen.getByText(/Ask an admin to add it to the Catalogue/i)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("re-enables Save and restores the propose link after picking a certificate from the catalogue", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
+    render(<RecordSheet {...base} editing={null} aiReaderEnabled />);
+    await chooseFile();
+    await waitFor(() => expect(saveButton().disabled).toBe(true));
+    await userEvent.click(certificateBox());
+    await userEvent.click(await screen.findByRole("option", { name: /Intro to LLMs/ }));
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    expect(screen.getByRole("button", { name: /\+ propose a new course certificate/i })).toBeTruthy();
+  });
+
+  it("shows Awaiting admin approval at most once for an AI-matched pending certificate and keeps kind tabs nowrap", async () => {
+    const pendingCert = {
+      id: "c-pend-1",
+      label: "Introduction to subagents",
+      hint: "Anthropic",
+      kind: "completion" as const,
+      grantingCourse: null,
+      catalogueStatus: "pending" as const,
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
+    render(<RecordSheet {...base} certificateOptions={[...CERTIFICATES, pendingCert]} editing={null} aiReaderEnabled />);
+    await chooseFile();
+    await waitFor(() => expect(screen.getByText(/already proposed/i)).toBeTruthy());
+    expect(screen.getAllByText(/awaiting admin approval/i)).toHaveLength(1);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(2);
+    for (const tab of tabs) {
+      expect(tab.className).toContain("whitespace-nowrap");
+    }
   });
 
   it("preselects a provider that already exists", async () => {
