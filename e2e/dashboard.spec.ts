@@ -180,10 +180,9 @@ test("member sees anonymous aggregates only", async ({ page }) => {
   // Attention banner is hidden when nothing expires within 60 days
   await expect(page.getByRole("complementary", { name: "Certificate attention required" })).toHaveCount(0);
 
-  // Focus area (with integrated next career role) is visible and non-interactive
-  const focusCard = page.getByRole("region", { name: "Focus area (Coming soon)" });
-  await expect(focusCard).toBeVisible();
-  await expect(focusCard).toContainText("Pick the area you want to grow in");
+  // The profile is a compact strip; the "Focus area" placeholder card was removed (QA polish).
+  await expect(page.getByRole("region", { name: "Member profile" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Focus area (Coming soon)" })).toHaveCount(0);
 
   // Sidebar navigation has My skills and Quarterly goals
   await expect(page.getByRole("link", { name: "My skills" })).toBeVisible();

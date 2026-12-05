@@ -54,12 +54,16 @@ export function useScrollableTabs({
     const observer =
       typeof ResizeObserver !== "undefined" ? new ResizeObserver(updateScrollState) : null;
     observer?.observe(tabsListEl);
+    // Tabs added or removed change scrollWidth without resizing the list box, which the ResizeObserver misses.
+    const mutations = typeof MutationObserver !== "undefined" ? new MutationObserver(updateScrollState) : null;
+    mutations?.observe(tabsListEl, { childList: true, subtree: true, characterData: true });
 
     return () => {
       cancelAnimationFrame(raf);
       tabsListEl.removeEventListener("wheel", handleWheel);
       tabsListEl.removeEventListener("focusin", handleFocusIn);
       observer?.disconnect();
+      mutations?.disconnect();
     };
   }, [enabled, tabsListEl, updateScrollState]);
 

@@ -5,7 +5,7 @@ import { Check, ExternalLink, Paperclip, Trash2, Undo2 } from "lucide-react";
 import { LEVEL_SCALE_GUIDE, SKILL_LEVELS, updateSkillAssessmentSchema } from "../schema";
 import type { Skill, SkillLevel } from "../types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FileDropzone } from "@/components/file-dropzone";
+import { FileDropzone, fileRejectReason } from "@/components/file-dropzone";
 import { RequiredMark } from "@/components/required-mark";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,13 +20,7 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  EVIDENCE_ACCEPT,
-  EVIDENCE_EMPTY_MESSAGE,
-  EVIDENCE_TOO_LARGE_MESSAGE,
-  EVIDENCE_WRONG_TYPE_MESSAGE,
-  MAX_EVIDENCE_BYTES,
-} from "@/lib/storage/evidence";
+import { EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES } from "@/lib/storage/evidence";
 import { cn } from "@/lib/utils";
 
 const LEVEL_CARD_DESCRIPTIONS: Record<SkillLevel, string> = {
@@ -94,18 +88,9 @@ function AssessmentForm({
     const candidate = e.target.files?.[0];
     e.target.value = "";
     if (!candidate) return;
-    const allowed = EVIDENCE_ACCEPT.split(",").map((type) => type.trim());
-    if (candidate.size === 0) {
-      setFileError(EVIDENCE_EMPTY_MESSAGE);
-      return;
-    }
-    if (candidate.size > MAX_EVIDENCE_BYTES) {
-      setFileError(EVIDENCE_TOO_LARGE_MESSAGE);
-      return;
-    }
-    const lowerName = candidate.name.toLowerCase();
-    if (!allowed.some((type) => (type.startsWith(".") ? lowerName.endsWith(type) : type === candidate.type))) {
-      setFileError(EVIDENCE_WRONG_TYPE_MESSAGE);
+    const reason = fileRejectReason(candidate, EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES);
+    if (reason) {
+      setFileError(reason);
       return;
     }
     setEvidenceFile(candidate);

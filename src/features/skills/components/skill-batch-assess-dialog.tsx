@@ -510,7 +510,7 @@ export function SkillBatchAssessDialog({ open, onOpenChange, skills, onSave }: S
                 {pending
                   ? "Saving…"
                   : dirty
-                    ? `Save ${changedIds.size} ${changedIds.size === 1 ? "rating" : "ratings"}`
+                    ? `Save ${pluralize(changedIds.size, "rating")}`
                     : "Save ratings"}
               </Button>
             </div>

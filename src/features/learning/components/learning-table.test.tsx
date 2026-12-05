@@ -35,7 +35,7 @@ describe("LearningTable", () => {
     expect(screen.getByText("Nothing found")).toBeTruthy();
   });
 
-  it("omits the pending catalogue badge but keeps the rejected badge on a course", () => {
+  it("marks a proposed course as awaiting admin approval and a rejected one as rejected", () => {
     render(
       <LearningTable
         rows={[
@@ -49,7 +49,8 @@ describe("LearningTable", () => {
       />,
     );
     expect(screen.getByText("with My Coursera ML · Self-study")).toBeTruthy();
-    expect(screen.queryByText(/Awaiting admin approval/)).toBeNull();
+    // A learning item has no approval of its own, so the badge is the only sign the course is a proposal.
+    expect(screen.getAllByText(/Awaiting admin approval/)).toHaveLength(1);
     expect(screen.getByText("Rejected")).toBeTruthy();
   });
 

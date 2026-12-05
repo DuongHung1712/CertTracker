@@ -70,7 +70,7 @@ export interface SkillStats {
 
 export interface RoleBenchmark {
   roleName: string | null;
-  teamName: string;
+  teamName: string | null;
   experienceLevel: string;
   description: string;
 }

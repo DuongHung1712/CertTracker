@@ -160,11 +160,10 @@ interface SkillsHeaderProps {
   onReturnReview?: (review: PendingSkillReview) => void;
 }
 
-function formatTeamLabel(teamName: string | null | undefined): string | null {
-  const trimmed = teamName?.trim();
-  if (!trimmed) return null;
-  if (trimmed.startsWith("Team ") || trimmed === "No team assigned") return trimmed;
-  return `Team ${trimmed}`;
+/** "Team Alpha" for a bare name, the name as is when it already says Team; nothing without a team. */
+function formatTeamLabel(teamName: string | null): string | null {
+  if (!teamName) return null;
+  return /^team\b/i.test(teamName) ? teamName : `Team ${teamName}`;
 }
 
 /** The member's summary banner, page-level actions, optional manager review queue, and interactive KPI tiles. */

@@ -162,7 +162,7 @@ export function LearningTable({
                 <span className="truncate">
                   {!item.courseName ? "Self-study" : isExam ? `with ${item.courseName} · ${provider}` : `${provider} · course certificate`}
                 </span>
-                {item.courseCatalogueStatus === "rejected" && <CatalogueStatusBadge status="rejected" />}
+                <CatalogueStatusBadge status={item.courseCatalogueStatus} />
               </span>
             </span>
           );

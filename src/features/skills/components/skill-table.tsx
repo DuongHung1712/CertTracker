@@ -1,5 +1,5 @@
 import { Award, ExternalLink, FileText, Link2, Paperclip } from "lucide-react";
-import { categoryLabel } from "../metrics";
+import { categoryLabel, returnNote, shouldEmphasizeAddProof } from "../metrics";
 import { LEVEL_SCALE_GUIDE } from "../schema";
 import type { Skill, SkillLevel } from "../types";
 import { SkillLegendPopover } from "./skill-legend-popover";
@@ -50,7 +50,6 @@ function SkillProofCell({
 
   if (!primaryText) {
     if (canEdit && skill.currentLevel > 0) {
-      const emphasize = skill.currentLevel >= 4 || skill.verification === "pending_review";
       return (
         <Button
           type="button"
@@ -60,7 +59,7 @@ function SkillProofCell({
           onClick={() => onAssess(skill)}
           className={cn(
             "h-7 px-2 text-caption",
-            emphasize ? "text-primary hover:text-primary" : "text-muted-foreground",
+            shouldEmphasizeAddProof(skill) ? "text-primary hover:text-primary" : "text-muted-foreground",
           )}
         >
           + Add proof
@@ -150,8 +149,7 @@ export function SkillTable({
             {skills.map((skill) => {
               const showReviewActions = canReview && skill.verification === "pending_review";
               const reviewPending = reviewingSkillId === skill.id;
-              const trimmedReviewNote =
-                skill.verification === "returned" ? skill.reviewNote?.trim() || undefined : undefined;
+              const trimmedReviewNote = returnNote(skill);
               return (
                 <TableRow key={skill.id}>
                   <TableCell className="max-w-48 xl:max-w-64">

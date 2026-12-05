@@ -16,33 +16,37 @@ describe("getPrimaryStatus", () => {
     expect(expiredStatus.tone).toBe("waiting");
   });
 
-  it("returns Waiting for approval when catalogue status is pending", () => {
-    const cataloguePending = doneRecord(120, { approval: "approved", certificateCatalogueStatus: "pending" });
-    const status = getPrimaryStatus(cataloguePending);
-    expect(status.label).toBe("Waiting for approval");
-    expect(status.tone).toBe("waiting");
-    expect(status.detail).not.toContain("Awaiting admin approval");
+  it("keeps the expiry badge of an approved record whose catalogue proposal is still pending, matching the Valid count", () => {
+    const status = getPrimaryStatus(doneRecord(120, { approval: "approved", certificateCatalogueStatus: "pending" }));
+    expect(status).toMatchObject({ label: "Valid", tone: "active" });
+    expect(status.detail).toContain("waiting for admin review");
   });
 
-  it("prioritizes Waiting for approval over Rejected when both pending and returned occur", () => {
+  it("returns Waiting for approval for an unapproved record whose catalogue proposal is pending", () => {
+    const status = getPrimaryStatus(
+      makeRecord({ status: "in_progress", approval: null, certificateCatalogueStatus: "pending", expiryStatus: "N/A", daysToExpiry: null, expiryDate: null }),
+    );
+    expect(status).toMatchObject({ label: "Waiting for approval", tone: "waiting", detail: "Waiting for catalogue review" });
+  });
+
+  it("prioritizes Waiting for approval over Returned when both pending and returned occur", () => {
     const mixed = doneRecord(120, { approval: "returned", certificateCatalogueStatus: "pending" });
     expect(getPrimaryStatus(mixed).label).toBe("Waiting for approval");
   });
 
-  it("returns Rejected for returned submissions and includes approvalNote as detail (E2)", () => {
+  it("returns Returned (decision #66 wording) for returned submissions with the note as detail (E2)", () => {
     const returned = doneRecord(120, { approval: "returned", approvalNote: "Please upload clearer proof" });
     const status = getPrimaryStatus(returned);
-    expect(status.label).toBe("Rejected");
+    expect(status.label).toBe("Returned");
     expect(status.tone).toBe("rejected");
     expect(status.detail).toBe("Please upload clearer proof");
   });
 
-  it("returns Rejected for rejected catalogue proposals", () => {
-    const rejected = doneRecord(120, { approval: "approved", certificateCatalogueStatus: "rejected" });
-    const status = getPrimaryStatus(rejected);
-    expect(status.label).toBe("Rejected");
-    expect(status.tone).toBe("rejected");
-    expect(status.detail).toBeTruthy();
+  it("returns Rejected for a rejected catalogue proposal on an unapproved record", () => {
+    const rejected = doneRecord(120, { approval: "waiting", certificateCatalogueStatus: "rejected" });
+    expect(getPrimaryStatus(rejected).label).toBe("Waiting for approval");
+    const notDone = makeRecord({ status: "in_progress", approval: null, certificateCatalogueStatus: "rejected", expiryStatus: "N/A", daysToExpiry: null, expiryDate: null });
+    expect(getPrimaryStatus(notDone)).toMatchObject({ label: "Rejected", tone: "rejected" });
   });
 
   it("returns expiry status for approved done records across all expiry states (E3)", () => {

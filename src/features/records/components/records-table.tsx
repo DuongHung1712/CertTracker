@@ -305,8 +305,11 @@ export function RecordsTable({
                 <span className="truncate text-caption text-muted-foreground" title={subtitle}>
                   {subtitle}
                 </span>
-                {row.original.certificateCatalogueStatus === "rejected" && (
-                  <CatalogueStatusBadge status="rejected" />
+                {/* A waiting row on /me already reads "Waiting for approval"; elsewhere (team view, approved rows) the
+                    pending proposal is the only sign the certificate is not in the catalogue yet. */}
+                {(row.original.certificateCatalogueStatus === "rejected" ||
+                  (row.original.certificateCatalogueStatus === "pending" && (isTeam || row.original.approval !== "waiting"))) && (
+                  <CatalogueStatusBadge status={row.original.certificateCatalogueStatus} />
                 )}
               </span>
             </div>

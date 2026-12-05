@@ -50,6 +50,17 @@ const GOALS: { goal: Goal; label: string; selfHint: string; teamHint: string }[]
 ];
 
 /** Add or edit a learning item: a course, an exam being prepared for, or both (decision #72). */
+/** Form field -> its input id, in on-screen order, so a failed submit focuses the first invalid field. */
+const FIELD_INPUT_ID: Record<string, string> = {
+  memberId: "learning-member",
+  targetCertificateId: "learning-exam",
+  courseId: "learning-course",
+  status: "learning-status",
+  progress: "learning-progress",
+  plannedDate: "learning-planned",
+  finishedDate: "learning-finished",
+};
+
 export function LearningSheet({
   open,
   onOpenChange,
@@ -160,17 +171,8 @@ export function LearningSheet({
   }
 
   function focusFirstError(fieldErrors: Record<string, unknown>) {
-    const ids: Record<string, string> = {
-      memberId: "learning-member",
-      targetCertificateId: "learning-exam",
-      courseId: "learning-course",
-      status: "learning-status",
-      progress: "learning-progress",
-      plannedDate: "learning-planned",
-      finishedDate: "learning-finished",
-    };
-    const first = Object.keys(ids).find((field) => field in fieldErrors);
-    if (first) document.getElementById(ids[first])?.focus();
+    const first = Object.keys(FIELD_INPUT_ID).find((field) => field in fieldErrors);
+    if (first) document.getElementById(FIELD_INPUT_ID[first])?.focus();
   }
 
   const submit = form.handleSubmit(onSubmit, focusFirstError);

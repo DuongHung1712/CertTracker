@@ -1,5 +1,5 @@
 import { Award, Link2, Paperclip } from "lucide-react";
-import { categoryLabel } from "../metrics";
+import { categoryLabel, returnNote, shouldEmphasizeAddProof } from "../metrics";
 import { LEVEL_SCALE_GUIDE } from "../schema";
 import type { Skill, SkillLevel } from "../types";
 import { SkillLegendPopover } from "./skill-legend-popover";
@@ -39,9 +39,8 @@ export function SkillCard({
     (skill.evidenceFileUrl ? "Uploaded evidence file" : undefined) ??
     skill.evidenceUrl;
   const showReviewActions = canReview && skill.verification === "pending_review";
-  const trimmedReviewNote =
-    skill.verification === "returned" ? skill.reviewNote?.trim() || undefined : undefined;
-  const emphasizeAddProof = skill.currentLevel >= 4 || skill.verification === "pending_review";
+  const trimmedReviewNote = returnNote(skill);
+  const emphasizeAddProof = shouldEmphasizeAddProof(skill);
 
   return (
     <article

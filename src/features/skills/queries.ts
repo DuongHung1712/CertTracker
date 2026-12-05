@@ -181,7 +181,7 @@ function buildBenchmark(
   const experienceLevel = hasYoe ? `${formatYoe(yoeYears)} of experience` : "Experience not set";
   return {
     roleName: careerRoleName?.trim() || null,
-    teamName: teamName?.trim() || "No team assigned",
+    teamName: teamName?.trim() || null,
     experienceLevel,
     description: SKILLS_DESCRIPTION,
   };

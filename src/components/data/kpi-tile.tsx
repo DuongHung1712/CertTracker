@@ -9,7 +9,6 @@ export function KpiTile({
   verified,
   onClick,
   active = false,
-  pressed,
 }: {
   label: string;
   value: number | string;
@@ -17,10 +16,8 @@ export function KpiTile({
   verified?: boolean;
   onClick?: () => void;
   active?: boolean;
-  pressed?: boolean;
 }) {
   const formattedValue = typeof value === "number" ? formatNumber(value) : value;
-  const isPressed = pressed ?? active;
   const accessibleLabel = hint ? `${label}: ${formattedValue}, ${hint}` : `${label}: ${formattedValue}`;
 
   if (onClick) {
@@ -40,7 +37,7 @@ export function KpiTile({
         <dd className="text-kpi tabular-nums text-foreground tracking-tight">
           <button
             type="button"
-            aria-pressed={isPressed}
+            aria-pressed={active}
             aria-label={accessibleLabel}
             onClick={onClick}
             className="min-h-6 min-w-6 text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg"

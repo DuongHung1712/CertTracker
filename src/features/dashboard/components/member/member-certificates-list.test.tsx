@@ -132,15 +132,15 @@ describe("Delete draft action", () => {
     expect(html).not.toContain(">Valid<");
   });
 
-  it("renders a single Valid badge for an approved active certificate (HP3) and Rejected for a returned one (E2)", () => {
+  it("renders a single Valid badge for an approved active certificate (HP3) and Returned for a returned one (E2)", () => {
     const approvedHtml = render([doneRecord(120, { id: "v1", certificateName: "Valid Cert", approval: "approved" })]);
     expect(approvedHtml.match(/data-slot="primary-status-badge"/g)).toHaveLength(1);
     expect(approvedHtml).toContain("Valid");
     expect(approvedHtml).not.toContain("Approved");
 
-    const returnedHtml = render([doneRecord(120, { id: "r1", certificateName: "Returned Cert", approval: "returned", approvalNote: "Blurry scan" })]);
+    const returnedHtml = render([doneRecord(120, { id: "r1", certificateName: "Fix Me Cert", approval: "returned", approvalNote: "Blurry scan" })]);
     expect(returnedHtml.match(/data-slot="primary-status-badge"/g)).toHaveLength(1);
-    expect(returnedHtml).toContain("Rejected");
+    expect(returnedHtml).toContain("Returned");
     expect(returnedHtml).toContain("Blurry scan");
     expect(returnedHtml).not.toContain(">Valid<");
   });

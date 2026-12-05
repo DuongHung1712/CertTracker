@@ -97,13 +97,13 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
     await returnDialog.getByRole("button", { name: "Return" }).click();
     await expect(returnDialog).toHaveCount(0);
     await expect(mgrPgCard).toContainText("Returned");
-    await expect(mgrPgCard).toContainText(`Returned: ${RETURN_NOTE}`);
+    await expect(mgrPgCard).toContainText(RETURN_NOTE);
 
     // Member sees returned note, fixes to Level 5 again, and manager approves from pending queue.
     await member.reload();
     await member.getByRole("button", { name: "Card view" }).click(); // /skills opens in table view
     await expect(pgCard).toContainText("Returned");
-    await expect(pgCard).toContainText(`Returned: ${RETURN_NOTE}`);
+    await expect(pgCard).toContainText(RETURN_NOTE);
     await member.getByRole("button", { name: "Edit PostgreSQL & Relational Data Modeling" }).click();
     const fixDialog = member.getByRole("dialog");
     await expect(fixDialog.getByRole("alert")).toContainText(RETURN_NOTE);

@@ -24,62 +24,55 @@ export type PrimaryStatusInput = {
   approvalNote?: string | null;
 };
 
+const CATALOGUE_DETAIL = {
+  pending: "Certificate proposal is waiting for admin review",
+  rejected: "Certificate proposal was rejected by an admin",
+} as const;
+
 /**
  * Resolves a single primary badge status for a member certificate row.
  *
  * Priority order:
- * 1. Waiting for approval (submission waiting or proposed catalogue item pending)
- * 2. Rejected (submission returned or proposed catalogue item rejected)
- * 3. Approved & done -> expiry status (Valid, Expires in 31-60 days, Expires within 30 days, Expired, No expiry, Not earned yet)
+ * 1. Approved & done -> expiry status, the same predicate the Valid tile counts; a pending or rejected catalogue
+ *    proposal only adds a detail, so the badge never contradicts the count.
+ * 2. Waiting for approval (submission waiting or proposed catalogue item pending)
+ * 3. Returned (submission returned for changes, decision #66) or Rejected (catalogue proposal rejected)
  * 4. All other statuses -> RecordStatusLabel (In progress, Not started, Completed)
  */
 export function getPrimaryStatus(record: PrimaryStatusInput): PrimaryStatus {
-  const isWaitingSubmission = record.status === "done" && record.approval === "waiting";
-  const isCataloguePending = record.certificateCatalogueStatus === "pending";
-  if (isWaitingSubmission || isCataloguePending) {
-    const detail =
-      isCataloguePending && isWaitingSubmission
-        ? "Waiting for catalogue review and manager approval"
-        : isCataloguePending
-          ? "Waiting for catalogue review"
-          : "Waiting for manager or admin approval";
-    return {
-      label: "Waiting for approval",
-      tone: "waiting",
-      detail,
-    };
-  }
-
-  const isReturnedSubmission = record.status === "done" && record.approval === "returned";
-  const isCatalogueRejected = record.certificateCatalogueStatus === "rejected";
-  if (isReturnedSubmission || isCatalogueRejected) {
-    const note = record.approvalNote?.trim();
-    const detail = note
-      ? note
-      : isCatalogueRejected
-        ? "Certificate proposal was rejected by an admin"
-        : "Returned for changes";
-    return {
-      label: "Rejected",
-      tone: "rejected",
-      detail,
-    };
-  }
+  const catalogue = record.certificateCatalogueStatus;
+  const catalogueDetail = catalogue === "pending" || catalogue === "rejected" ? CATALOGUE_DETAIL[catalogue] : null;
 
   if (isApprovedDone(record)) {
     const expiryStatus = toExpiryStatus(record.expiryStatus);
     const { tone, label } = expiryMeta(expiryStatus);
-    const detail = expiryDetail({
+    const expiry = expiryDetail({
       status: expiryStatus,
       daysToExpiry: record.daysToExpiry,
       expiryDate: record.expiryDate,
       kind: record.certificateKind,
     });
-    return {
-      label,
-      tone,
-      detail: detail !== label ? detail : null,
-    };
+    const detail = [expiry !== label ? expiry : null, catalogueDetail].filter(Boolean).join(". ");
+    return { label, tone, detail: detail || null };
+  }
+
+  const isWaitingSubmission = record.status === "done" && record.approval === "waiting";
+  if (isWaitingSubmission || catalogue === "pending") {
+    const detail =
+      catalogue === "pending" && isWaitingSubmission
+        ? "Waiting for catalogue review and manager approval"
+        : catalogue === "pending"
+          ? "Waiting for catalogue review"
+          : "Waiting for manager or admin approval";
+    return { label: "Waiting for approval", tone: "waiting", detail };
+  }
+
+  if (record.status === "done" && record.approval === "returned") {
+    return { label: "Returned", tone: "rejected", detail: record.approvalNote?.trim() || "Returned for changes" };
+  }
+
+  if (catalogue === "rejected") {
+    return { label: "Rejected", tone: "rejected", detail: record.approvalNote?.trim() || CATALOGUE_DETAIL.rejected };
   }
 
   if (record.status === "in_progress") {

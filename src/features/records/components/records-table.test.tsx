@@ -80,6 +80,15 @@ describe("RecordsTable kind filter", () => {
     expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeNull();
   });
 
+  it("keeps the pending catalogue badge when the row is approved, or in the team view", () => {
+    const proposal = makeRecord({ id: "a1", certificateName: "New Cert", approval: "approved", certificateCatalogueStatus: "pending" });
+    const { unmount } = render(table("self", [proposal]));
+    expect(screen.getByText("Awaiting admin approval")).toBeTruthy();
+    unmount();
+    render(table("team", [{ ...proposal, approval: "waiting" }]));
+    expect(screen.getByText("Awaiting admin approval")).toBeTruthy();
+  });
+
   it("omits pending catalogue badge in Certificate cell, keeps subtitle 'Provider · Course certificate', and retains rejected badge", () => {
     render(
       table("self", [
