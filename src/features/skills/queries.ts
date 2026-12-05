@@ -5,6 +5,7 @@ import { formatYoe } from "@/features/career/format";
 import { fetchAllRows } from "@/lib/supabase/fetch-all";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeSkillText, resolveSkillVerification, toVerificationStatus } from "./metrics";
+import { SKILLS_DESCRIPTION } from "./schema";
 import type {
   CertifiedProof,
   MemberSkillSummary,
@@ -179,12 +180,10 @@ function buildBenchmark(
   const hasYoe = yoeYears !== null && yoeYears !== undefined;
   const experienceLevel = hasYoe ? `${formatYoe(yoeYears)} of experience` : "Experience not set";
   return {
-    roleName: careerRoleName ?? "Role not set",
-    teamName: teamName ?? "No team assigned",
+    roleName: careerRoleName?.trim() || null,
+    teamName: teamName?.trim() || "No team assigned",
     experienceLevel,
-    description: hasYoe
-      ? `${experienceLevel}. Rate skills from 0 to 5 and keep certificates linked for verified status.`
-      : "Rate skills from 0 to 5 and keep certificates linked for verified status.",
+    description: SKILLS_DESCRIPTION,
   };
 }
 

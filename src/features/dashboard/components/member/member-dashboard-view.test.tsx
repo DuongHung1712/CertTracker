@@ -86,4 +86,15 @@ describe("MemberDashboardView layout, badges, and error handling", () => {
     renderDashboard({ learningError: "Failed to load learning" });
     expect(screen.getByText('Could not load "Learning now"')).toBeTruthy();
   });
+
+  it("reserves bottom clearance (pb-24) for the copilot FAB and gives 'See waiting items' >=24px target classes (TC-06, TC-08)", () => {
+    const pending = doneRecord(120, { id: "p1", certificateName: "Pending Cert", approval: "waiting" });
+    const { container } = renderDashboard({ records: [pending] });
+    const wrapper = container.firstElementChild as HTMLElement;
+    expect(wrapper.className.split(/\s+/)).toContain("pb-24");
+
+    const waitingLink = screen.getByRole("link", { name: "See waiting items" });
+    expect(waitingLink.className).toContain("min-h-6");
+    expect(waitingLink.className).toContain("min-w-6");
+  });
 });

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SKILL_CATEGORIES } from "../schema";
 import type { Skill, SkillsWorkspaceData } from "../types";
 import { SkillsView } from "./skills-view";
 
@@ -128,18 +129,151 @@ describe("SkillsView", () => {
 
   afterEach(cleanup);
 
-  it("renders role summary, four KPIs, and saved skills while keeping unsaved catalogue skills off the main grid", () => {
+  it("renders member name banner, four KPIs, and saved skills while keeping unsaved catalogue skills off the main grid", () => {
     render(<SkillsView workspace={makeWorkspace()} />);
 
-    expect(screen.getByRole("heading", { name: /Senior Software Engineer/ })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Le Minh Chau" })).toBeDefined();
+    expect(screen.getByText("Senior Software Engineer · Team Cloud · 4 years of experience")).toBeDefined();
+    expect(screen.queryByText("M003")).toBeNull();
     expect(screen.getByText("Average level")).toBeDefined();
     expect(screen.getByText("Level 4 or higher")).toBeDefined();
     expect(screen.getByText("Waiting for review", { selector: "dt" })).toBeDefined();
     expect(screen.getByText("Certified", { selector: "dt" })).toBeDefined();
+    expect(screen.queryByText("Returned", { selector: "dt" })).toBeNull();
+
+    // H13: concise KPI hints without legacy copy
+    expect(screen.getByText("3 of 4 skills rated")).toBeDefined();
+    expect(screen.getByText("33% of rated skills")).toBeDefined();
+    expect(screen.getByText("Level 5, needs manager approval")).toBeDefined();
+    expect(screen.queryByText(/catalog skills rated/i)).toBeNull();
+    expect(screen.queryByText(/level 5 needs manager review/i)).toBeNull();
 
     expect(screen.getByText("Cloud Architecture & AWS Services")).toBeDefined();
     expect(screen.getByText("TypeScript & Type-Level Design")).toBeDefined();
     expect(screen.queryByText("Python (FastAPI & AsyncIO)")).toBeNull();
+  });
+
+  it("omits missing role, team, or experience cleanly without placeholder text or dangling separators", () => {
+    const { rerender } = render(
+      <SkillsView
+        workspace={makeWorkspace({
+          benchmark: {
+            roleName: null,
+            teamName: "Cloud",
+            experienceLevel: "4 years of experience",
+            description: "Rate each skill from 0 to 5 and attach proof.",
+          },
+        })}
+      />,
+    );
+
+    expect(screen.queryByText(/not set/i)).toBeNull();
+    expect(screen.getByText("Team Cloud · 4 years of experience")).toBeDefined();
+
+    rerender(
+      <SkillsView
+        workspace={makeWorkspace({
+          benchmark: {
+            roleName: null,
+            teamName: "",
+            experienceLevel: "4 years of experience",
+            description: "Rate each skill from 0 to 5 and attach proof.",
+          },
+          catalogSkills: [],
+          profileSkills: [],
+        })}
+      />,
+    );
+    expect(screen.getByText("4 years of experience")).toBeDefined();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+    // E9: catalogTotal === 0 falls back to 0–5 scale
+    expect(screen.getByText("0–5 scale")).toBeDefined();
+  });
+
+  it("filters skills via interactive KPI tiles, syncs with status dropdown, and keeps category tab counts accurate", async () => {
+    const user = userEvent.setup();
+    const returnedSkill: Skill = {
+      ...SKILL_TS,
+      id: "5eed0000-0000-0000-0000-00000000a209",
+      name: "Docker & Containers",
+      category: "devops",
+      currentLevel: 4,
+      verification: "returned",
+      reviewNote: "Add production metrics",
+    };
+
+    render(
+      <SkillsView
+        workspace={makeWorkspace({
+          catalogSkills: [SKILL_AWS, SKILL_TS, SKILL_K8S, returnedSkill, SKILL_PYTHON_UNSAVED],
+        })}
+      />,
+    );
+
+    // H8: Returned KPI tile appears when returnedCount > 0
+    const certifiedBtn = screen.getByRole("button", { name: /^Certified:/ });
+    const pendingBtn = screen.getByRole("button", { name: /^Waiting for review:/ });
+    const returnedBtn = screen.getByRole("button", { name: /^Returned:/ });
+
+    // H9: Category tab counts are in dedicated tabular-nums badges
+    const allTab = screen.getByRole("tab", { name: /All skills/i });
+    const allBadge = allTab.querySelector("span");
+    expect(allBadge?.className).toContain("tabular-nums");
+    expect(allBadge?.className).toContain("bg-primary/10");
+    expect(allBadge?.textContent).toBe("4");
+
+    // H5: Click Certified KPI
+    await user.click(certifiedBtn);
+    expect(certifiedBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(certifiedBtn.closest("[data-slot='kpi-tile']")?.getAttribute("data-active")).toBe("true");
+    expect(screen.getByText("Cloud Architecture & AWS Services")).toBeDefined();
+    expect(screen.queryByText("TypeScript & Type-Level Design")).toBeNull();
+    // E6: Tab counts reflect active filter
+    expect(allTab.querySelector("span")?.textContent).toBe("1");
+
+    // E6 & E7: Switching to a category with 0 matching items keeps status filter and shows empty state
+    await user.click(screen.getByRole("tab", { name: /Frontend & Web/i }));
+    expect(screen.getByText("No skills match these filters")).toBeDefined();
+    expect(certifiedBtn.getAttribute("aria-pressed")).toBe("true");
+
+    // H6 & E7: Clicking Certified again clears status filter
+    await user.click(certifiedBtn);
+    expect(certifiedBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("TypeScript & Type-Level Design")).toBeDefined();
+
+    // H8: Clicking Returned KPI filters to returned skill
+    await user.click(screen.getByRole("tab", { name: /All skills/i }));
+    await user.click(returnedBtn);
+    expect(returnedBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("Docker & Containers")).toBeDefined();
+    expect(screen.queryByText("Cloud Architecture & AWS Services")).toBeNull();
+
+    // E10: Accessible name includes hint; tile has focus ring class; Space and Enter toggle KPI filter
+    expect(certifiedBtn.getAttribute("aria-label")).toContain("25% of rated skills");
+    expect(pendingBtn.closest("[data-slot='kpi-tile']")?.className).toContain("has-[:focus-visible]:ring-[3px]");
+    pendingBtn.focus();
+    expect(document.activeElement).toBe(pendingBtn);
+    await user.keyboard(" ");
+    expect(pendingBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(returnedBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("Kubernetes & Container Orchestration")).toBeDefined();
+
+    await user.keyboard("{Enter}");
+    expect(pendingBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("TypeScript & Type-Level Design")).toBeDefined();
+  });
+
+  it("keeps Returned KPI tile visible when activeStatus is returned even if returnedCount is 0 so filter can be cleared", async () => {
+    const user = userEvent.setup();
+    render(<SkillsView workspace={makeWorkspace()} initialStatus="returned" />);
+
+    expect(screen.getByText("No skills match these filters")).toBeDefined();
+    const returnedBtn = screen.getByRole("button", { name: /^Returned:/ });
+    expect(returnedBtn.getAttribute("aria-pressed")).toBe("true");
+
+    await user.click(returnedBtn);
+    expect(screen.queryByRole("button", { name: /^Returned:/ })).toBeNull();
+    expect(screen.getByText("Cloud Architecture & AWS Services")).toBeDefined();
   });
 
   it("renders empty profile state with Start rating skills CTA when member has zero saved skills", () => {
@@ -265,9 +399,9 @@ describe("SkillsView", () => {
 
     // Remove skill via confirmation dialog
     await user.click(screen.getByRole("button", { name: "Edit TypeScript & Type-Level Design" }));
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Remove rating" }));
     expect(screen.getByRole("alertdialog")).toBeDefined();
-    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Remove rating" }));
 
     await waitFor(() => expect(removeMemberSkill).toHaveBeenCalledWith({ skillId: SKILL_TS.id }));
     await waitFor(() => expect(screen.queryByText("TypeScript & Type-Level Design")).toBeNull());
@@ -286,7 +420,7 @@ describe("SkillsView", () => {
 
     await user.click(screen.getByRole("button", { name: "Start rating skills" }));
     await user.click(screen.getByRole("radio", { name: /^Level 3/ }));
-    await user.click(screen.getByRole("button", { name: "Save ratings" }));
+    await user.click(screen.getByRole("button", { name: "Save 1 rating" }));
 
     await waitFor(() =>
       expect(batchSaveSkillAssessments).toHaveBeenCalledWith({
@@ -352,7 +486,15 @@ describe("SkillsView", () => {
         note: "Add disaster recovery plan",
       }),
     );
-    await waitFor(() => expect(screen.getByText("Returned: Add disaster recovery plan")).toBeDefined());
+    await waitFor(() => expect(screen.getByText("Add disaster recovery plan")).toBeDefined());
+    // H12: Only one Returned status label on the card
+    expect(within(k8sCard).getAllByText(/Returned/)).toHaveLength(1);
+    // Viewing another member shows MemberCode and allows KPI filtering
+    expect(screen.getByText("M003")).toBeDefined();
+    expect(screen.getByText("Level 5, awaiting endorsement")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: /^Certified:/ }));
+    expect(screen.getByText("Go Microservices")).toBeDefined();
+    expect(screen.queryByText("TypeScript & Type-Level Design")).toBeNull();
   });
 
   it("renders pending review queue on manager own overview and approves inline", async () => {
@@ -395,5 +537,104 @@ describe("SkillsView", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("region", { name: "Waiting for your review" })).toBeNull());
+  });
+
+  it("renders single-row horizontally scrollable category tabs with scroll arrows, passive:false wheel, and scrollIntoView (TC-03, TC-03b, TC-04)", async () => {
+    const user = userEvent.setup();
+    const allCategorySkills: Skill[] = SKILL_CATEGORIES.map((c, idx) => ({
+      ...SKILL_AWS,
+      id: `5eed0000-0000-0000-0000-00000000f${String(idx + 1).padStart(3, "0")}`,
+      code: `SKL-T-${idx + 1}`,
+      name: `Skill ${c.label}`,
+      category: c.id,
+      isSaved: true,
+    }));
+
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      render(<SkillsView workspace={makeWorkspace({ catalogSkills: allCategorySkills })} />);
+
+      const tablist = screen.getByRole("tablist");
+      expect(tablist.className).toContain("flex-nowrap");
+      expect(tablist.className).toContain("overflow-x-auto");
+      expect(tablist.className).not.toContain("flex-wrap");
+      // 1 "All skills" + all categories
+      expect(screen.getAllByRole("tab")).toHaveLength(SKILL_CATEGORIES.length + 1);
+
+      // Simulate horizontal overflow: at scrollLeft=0 only right arrow shows
+      Object.defineProperty(tablist, "clientWidth", { configurable: true, value: 300 });
+      Object.defineProperty(tablist, "scrollWidth", { configurable: true, value: 900 });
+      Object.defineProperty(tablist, "scrollLeft", { configurable: true, writable: true, value: 0 });
+      fireEvent.scroll(tablist);
+      expect(screen.queryByRole("button", { name: "Scroll categories left" })).toBeNull();
+      expect(screen.getByRole("button", { name: "Scroll categories right" })).toBeDefined();
+
+      // Wheel vertically translates to horizontal scrollLeft without passive listener errors
+      const wheelEvent = new WheelEvent("wheel", { deltaY: 120, cancelable: true });
+      tablist.dispatchEvent(wheelEvent);
+      expect(tablist.scrollLeft).toBe(120);
+      expect(wheelEvent.defaultPrevented).toBe(true);
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      // Mid-scroll shows both arrows; end-scroll hides right arrow
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Scroll categories left" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Scroll categories right" })).toBeDefined();
+      });
+      tablist.scrollLeft = 600;
+      fireEvent.scroll(tablist);
+      expect(screen.getByRole("button", { name: "Scroll categories left" })).toBeDefined();
+      expect(screen.queryByRole("button", { name: "Scroll categories right" })).toBeNull();
+
+      // TC-04: switching tab calls scrollIntoView with smooth/nearest options
+      await user.click(screen.getByRole("tab", { name: /Frontend & Web/i }));
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest",
+      });
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("ensures KPI filter, skill name, View proof, and View uploaded evidence targets have min-h-6 min-w-6 (TC-06)", async () => {
+    const user = userEvent.setup();
+    const skillWithFile: Skill = {
+      ...SKILL_AWS,
+      evidenceFileUrl: "/api/skills/evidence/test.pdf",
+    };
+    render(<SkillsView workspace={makeWorkspace({ catalogSkills: [skillWithFile, SKILL_TS] })} />);
+
+    // Interactive KPI filter button has min-h-6 min-w-6 and aria-pressed
+    const certifiedBtn = screen.getByRole("button", { name: /^Certified:/ });
+    expect(certifiedBtn.className).toContain("min-h-6");
+    expect(certifiedBtn.className).toContain("min-w-6");
+    expect(certifiedBtn.getAttribute("aria-pressed")).toBe("false");
+
+    // Non-filter KPI tiles ("Average level", "Level 4 or higher") are not buttons
+    expect(screen.queryByRole("button", { name: /^Average level:/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Level 4 or higher:/ })).toBeNull();
+
+    // Skill name button and View proof button in table
+    const skillNameBtn = screen.getByRole("button", { name: skillWithFile.name });
+    expect(skillNameBtn.className).toContain("min-h-6");
+    expect(skillNameBtn.className).toContain("min-w-6");
+
+    const viewProofBtn = screen.getByRole("button", { name: new RegExp(`^View proof for ${skillWithFile.name}`) });
+    expect(viewProofBtn.className).toContain("min-h-6");
+    expect(viewProofBtn.className).toContain("min-w-6");
+
+    // Open Edit assessment dialog and verify "View uploaded evidence" link has min-h-6 min-w-6
+    const row = skillNameBtn.closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: new RegExp(`^Edit ${skillWithFile.name}`) }));
+    const evidenceLink = await screen.findByRole("link", { name: "View uploaded evidence" });
+    expect(evidenceLink.className).toContain("min-h-6");
+    expect(evidenceLink.className).toContain("min-w-6");
   });
 });

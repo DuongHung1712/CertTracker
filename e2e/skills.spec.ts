@@ -47,7 +47,7 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
     await pythonRow.getByRole("radio", { name: /^Level 3/ }).click();
     const pgRow = batchDialog.getByRole("row").filter({ hasText: "PostgreSQL & Relational Data Modeling" });
     await pgRow.getByRole("radio", { name: /^Level 4/ }).click();
-    await batchDialog.getByRole("button", { name: "Save ratings" }).click();
+    await batchDialog.getByRole("button", { name: "Save 2 ratings" }).click();
     await expect(batchDialog).toHaveCount(0);
 
     await member.reload();

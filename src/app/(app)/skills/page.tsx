@@ -10,10 +10,10 @@ import { SkillsRealtime } from "@/features/skills/components/skills-realtime";
 import { SkillsView } from "@/features/skills/components/skills-view";
 import { TourReplayButton } from "@/features/tour/components/tour-replay-button";
 import { listPendingSkillReviews, listSkillDirectoryMembers, loadSkillsWorkspace } from "@/features/skills/queries";
+import { SKILLS_DESCRIPTION } from "@/features/skills/schema";
 
 import type { SkillVerificationFilter } from "@/features/skills/types";
 
-const SKILLS_DESCRIPTION = "Rate skills from 1 to 5 (0 is the default) and back them up with certificates, files, or links.";
 const VALID_STATUS_FILTERS = new Set<SkillVerificationFilter>([
   "all",
   "certified",

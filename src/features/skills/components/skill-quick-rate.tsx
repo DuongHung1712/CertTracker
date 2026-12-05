@@ -61,6 +61,7 @@ export function SkillQuickRate({ skillName, currentLevel, onRate, className }: S
                   data-level={level}
                   aria-checked={isSelected}
                   aria-label={label}
+                  title={`${level} · ${info.title}`}
                   tabIndex={focusLevel === level ? 0 : -1}
                   onClick={() => onRate(level)}
                   className={cn(
@@ -79,7 +80,7 @@ export function SkillQuickRate({ skillName, currentLevel, onRate, className }: S
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-64 text-left">
               <span className="font-semibold">
-                Level {level} · {info.title}
+                {level} · {info.title}
               </span>
               <span className="block">{info.officialLegend}</span>
             </TooltipContent>

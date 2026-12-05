@@ -8,6 +8,7 @@ import { SkillStatus } from "./skill-status";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { pluralize } from "@/lib/plural";
+import { cn } from "@/lib/utils";
 
 interface SkillCardProps {
   skill: Skill;
@@ -38,6 +39,9 @@ export function SkillCard({
     (skill.evidenceFileUrl ? "Uploaded evidence file" : undefined) ??
     skill.evidenceUrl;
   const showReviewActions = canReview && skill.verification === "pending_review";
+  const trimmedReviewNote =
+    skill.verification === "returned" ? skill.reviewNote?.trim() || undefined : undefined;
+  const emphasizeAddProof = skill.currentLevel >= 4 || skill.verification === "pending_review";
 
   return (
     <article
@@ -55,16 +59,16 @@ export function SkillCard({
             {skill.name}
           </button>
         </h3>
-        <SkillStatus status={skill.verification} className="shrink-0 pt-0.5" />
+        <SkillStatus status={skill.verification} title={trimmedReviewNote} className="shrink-0 pt-0.5" />
       </div>
 
       {skill.description && (
         <p className="line-clamp-2 text-caption text-muted-foreground">{skill.description}</p>
       )}
 
-      {skill.verification === "returned" && skill.reviewNote && (
+      {trimmedReviewNote && (
         <p className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-caption text-destructive">
-          Returned: {skill.reviewNote}
+          {trimmedReviewNote}
         </p>
       )}
 
@@ -90,7 +94,7 @@ export function SkillCard({
 
       <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
         <div className="flex min-w-0 flex-col text-caption text-muted-foreground">
-          {proof && (
+          {proof ? (
             <button
               type="button"
               onClick={() => onViewDetails(skill)}
@@ -106,7 +110,21 @@ export function SkillCard({
               ) : null}
               <span className="truncate">{proof}</span>
             </button>
-          )}
+          ) : canEdit && skill.currentLevel > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`Add proof for ${skill.name}`}
+              onClick={() => onAssess(skill)}
+              className={cn(
+                "h-6 w-fit px-1.5 text-caption",
+                emphasizeAddProof ? "text-primary hover:text-primary" : "text-muted-foreground",
+              )}
+            >
+              + Add proof
+            </Button>
+          ) : null}
           <span>
             {categoryLabel(skill.category)} · {pluralize(skill.yearsOfExperience, "year")}
           </span>

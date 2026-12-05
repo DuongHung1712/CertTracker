@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { SkillCategory, SkillLevel } from "./types";
 
+export const SKILLS_DESCRIPTION = "Rate each skill from 0 to 5 and attach proof.";
+
 export const SKILL_CATEGORIES: { id: SkillCategory; label: string; icon: string }[] = [
   { id: "backend", label: "Backend & Systems", icon: "Server" },
   { id: "frontend", label: "Frontend & Web", icon: "Layout" },

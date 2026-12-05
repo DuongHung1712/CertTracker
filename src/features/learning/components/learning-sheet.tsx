@@ -159,13 +159,33 @@ export function LearningSheet({
     form.clearErrors(["courseId", "targetCertificateId"]);
   }
 
-  const submit = form.handleSubmit(onSubmit);
+  function focusFirstError(fieldErrors: Record<string, unknown>) {
+    const ids: Record<string, string> = {
+      memberId: "learning-member",
+      targetCertificateId: "learning-exam",
+      courseId: "learning-course",
+      status: "learning-status",
+      progress: "learning-progress",
+      plannedDate: "learning-planned",
+      finishedDate: "learning-finished",
+    };
+    const first = Object.keys(ids).find((field) => field in fieldErrors);
+    if (first) document.getElementById(ids[first])?.focus();
+  }
+
+  const submit = form.handleSubmit(onSubmit, focusFirstError);
   function handleSave(event: FormEvent<HTMLFormElement>) {
     if (goal === "exam" && !targetId) {
       event.preventDefault();
       form.setError("targetCertificateId", {
         message: forSelf ? "Choose the exam you are preparing for" : "Choose the exam the member is preparing for",
       });
+      if (!fixedMemberId && !memberId) {
+        form.setError("memberId", { message: "Choose a member" });
+        document.getElementById("learning-member")?.focus();
+      } else {
+        document.getElementById("learning-exam")?.focus();
+      }
       return;
     }
     if (duplicate) {
@@ -235,11 +255,15 @@ export function LearningSheet({
               <EntityCombobox
                 id="learning-member"
                 value={field.value}
-                onChange={field.onChange}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (errors.memberId) form.clearErrors("memberId");
+                }}
                 options={memberOptions}
                 placeholder="Choose a member"
                 emptyText="No members found"
                 disabled={!!editing}
+                aria-invalid={!!errors.memberId}
               />
             )}
           />
@@ -272,11 +296,15 @@ export function LearningSheet({
               <EntityCombobox
                 id="learning-exam"
                 value={String(field.value ?? "")}
-                onChange={field.onChange}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (errors.targetCertificateId) form.clearErrors("targetCertificateId");
+                }}
                 options={[...examOptions, ...proposedExams]}
                 placeholder="Choose an exam"
                 emptyText="No exams found"
                 emptyAction={canPropose ? { label: "Propose a new exam", onClick: () => setProposeExamOpen(true) } : undefined}
+                aria-invalid={!!errors.targetCertificateId}
               />
             )}
           />
@@ -313,11 +341,15 @@ export function LearningSheet({
             <EntityCombobox
               id="learning-course"
               value={String(field.value ?? "")}
-              onChange={field.onChange}
+              onChange={(next) => {
+                field.onChange(next);
+                if (errors.courseId) form.clearErrors("courseId");
+              }}
               options={courseOptions}
               placeholder={goal === "exam" ? "Self-study (no course)" : "Choose a course"}
               emptyText="No courses found"
               emptyAction={canPropose ? { label: "Propose a new course", onClick: (query) => setProposeName(query ?? "") } : undefined}
+              aria-invalid={!!errors.courseId}
             />
           )}
         />

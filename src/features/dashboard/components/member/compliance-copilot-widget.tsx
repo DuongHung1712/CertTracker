@@ -95,12 +95,13 @@ export function ComplianceCopilotWidget() {
       <Button
         variant="outline"
         size="lg"
+        aria-label="Ask about certificates"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="gap-2 rounded-lg shadow-md h-12 px-4 bg-accent text-accent-foreground border-primary/30 hover:bg-accent/85 hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground dark:bg-accent dark:border-primary/40 dark:hover:bg-accent/85 transition-transform active:scale-95"
+        className="size-12 rounded-full p-0 sm:w-auto sm:gap-2 sm:rounded-lg sm:px-4 shadow-md h-12 bg-accent text-accent-foreground border-primary/30 hover:bg-accent/85 hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground dark:bg-accent dark:border-primary/40 dark:hover:bg-accent/85 transition-transform active:scale-95"
       >
         <MessageSquare className="size-5" aria-hidden="true" />
-        <span className="text-body font-medium">Ask about certificates</span>
+        <span className="hidden sm:inline text-body font-medium">Ask about certificates</span>
       </Button>
     </div>
   );

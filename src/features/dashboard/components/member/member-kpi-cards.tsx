@@ -153,7 +153,10 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
         {(held > 0 || kpis.waitingCount === 0) && <Footer>View all</Footer>}
         {kpis.waitingCount > 0 && (
           // `relative` lifts it above the tile's stretched label link.
-          <Link href="/me?view=waiting" className="relative w-fit text-caption hover:underline">
+          <Link
+            href="/me?view=waiting"
+            className="relative inline-flex min-h-6 min-w-6 w-fit items-center py-0.5 text-caption hover:underline"
+          >
             See waiting items
           </Link>
         )}

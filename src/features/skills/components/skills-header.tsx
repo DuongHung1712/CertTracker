@@ -1,12 +1,20 @@
 import Link from "next/link";
 import { ArrowLeft, ExternalLink, HelpCircle, Link2, ListChecks, Paperclip } from "lucide-react";
 import { categoryLabel } from "../metrics";
-import type { PendingSkillReview, RoleBenchmark, SkillStats, SkillsWorkspaceMember } from "../types";
+import type {
+  PendingSkillReview,
+  RoleBenchmark,
+  SkillStats,
+  SkillVerificationFilter,
+  SkillsWorkspaceMember,
+  VerificationStatus,
+} from "../types";
 import { SkillMemberSwitcher } from "./skill-member-switcher";
 import { KpiTile } from "@/components/data/kpi-tile";
 import { MemberCode } from "@/components/status/member-code";
 import { Button } from "@/components/ui/button";
 import { pluralize } from "@/lib/plural";
+import { cn } from "@/lib/utils";
 
 interface PendingSkillReviewsSectionProps {
   reviews: PendingSkillReview[];
@@ -144,13 +152,22 @@ interface SkillsHeaderProps {
   benchmark: RoleBenchmark;
   pendingReviews?: PendingSkillReview[];
   reviewingKey?: string | null;
+  activeStatus?: SkillVerificationFilter;
+  onStatusFilterToggle?: (status: VerificationStatus) => void;
   onOpenGuide: () => void;
   onOpenBatchAssess: () => void;
   onApproveReview?: (review: PendingSkillReview) => void;
   onReturnReview?: (review: PendingSkillReview) => void;
 }
 
-/** The member's role, page-level actions, optional manager review queue, and four KPI summary tiles. */
+function formatTeamLabel(teamName: string | null | undefined): string | null {
+  const trimmed = teamName?.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("Team ") || trimmed === "No team assigned") return trimmed;
+  return `Team ${trimmed}`;
+}
+
+/** The member's summary banner, page-level actions, optional manager review queue, and interactive KPI tiles. */
 export function SkillsHeader({
   targetMember,
   isOwnProfile,
@@ -164,16 +181,29 @@ export function SkillsHeader({
   benchmark,
   pendingReviews = [],
   reviewingKey = null,
+  activeStatus = "all",
+  onStatusFilterToggle,
   onOpenGuide,
   onOpenBatchAssess,
   onApproveReview,
   onReturnReview,
 }: SkillsHeaderProps) {
-  const ofTotal = `of ${pluralize(stats.totalSkills, "skill")}`;
   const coverageHint =
     catalogTotal !== undefined && catalogTotal > 0
-      ? `${stats.totalSkills} of ${catalogTotal} catalog skills rated`
-      : "on a 0–5 scale";
+      ? `${stats.totalSkills} of ${catalogTotal} skills rated`
+      : "0–5 scale";
+  const strongHint =
+    stats.totalSkills > 0
+      ? `${Math.round((stats.strongCount / stats.totalSkills) * 100)}% of rated skills`
+      : undefined;
+  const certifiedHint =
+    stats.totalSkills > 0 ? `${stats.certifiedPercentage}% of rated skills` : undefined;
+  const subtitleParts = [
+    benchmark.roleName?.trim() || null,
+    formatTeamLabel(benchmark.teamName),
+    benchmark.experienceLevel?.trim() || null,
+  ].filter((part): part is string => Boolean(part));
+  const showReturnedTile = stats.returnedCount > 0 || activeStatus === "returned";
 
   return (
     <section aria-label="Summary" className="flex flex-col gap-4">
@@ -196,26 +226,14 @@ export function SkillsHeader({
             </div>
           )}
 
-          {isOwnProfile ? (
-            <>
-              <h2 className="text-section-title text-foreground">
-                {benchmark.roleName}
-                <span className="font-normal text-muted-foreground"> · {benchmark.teamName}</span>
-              </h2>
-              <p className="max-w-prose text-caption text-muted-foreground">
-                {targetMember.fullName} · {targetMember.code} · {benchmark.experienceLevel}
-              </p>
-            </>
-          ) : (
-            <>
-              <h2 className="flex flex-wrap items-center gap-2 text-section-title text-foreground">
-                <span>{targetMember.fullName}</span>
-                <MemberCode code={targetMember.code} />
-              </h2>
-              <p className="max-w-prose text-caption text-muted-foreground">
-                {benchmark.roleName} · {benchmark.teamName} · {benchmark.experienceLevel}
-              </p>
-            </>
+          <h2 className="flex flex-wrap items-center gap-2 text-section-title text-foreground">
+            <span>{targetMember.fullName}</span>
+            {!isOwnProfile && <MemberCode code={targetMember.code} />}
+          </h2>
+          {subtitleParts.length > 0 && (
+            <p className="max-w-prose text-caption text-muted-foreground">
+              {subtitleParts.join(" · ")}
+            </p>
           )}
         </div>
 
@@ -240,20 +258,39 @@ export function SkillsHeader({
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-tour="skills-summary">
+      <dl
+        className={cn(
+          "grid grid-cols-2 gap-3",
+          showReturnedTile ? "lg:grid-cols-5" : "lg:grid-cols-4",
+        )}
+        data-tour="skills-summary"
+      >
         <KpiTile label="Average level" value={stats.averageLevel.toFixed(1)} hint={coverageHint} />
-        <KpiTile label="Level 4 or higher" value={stats.strongCount} hint={ofTotal} />
+        <KpiTile label="Level 4 or higher" value={stats.strongCount} hint={strongHint} />
         <KpiTile
           label="Certified"
           value={stats.certifiedCount}
-          hint={`${ofTotal} · ${stats.certifiedPercentage}%`}
+          hint={certifiedHint}
           verified={stats.certifiedCount > 0}
+          active={activeStatus === "certified"}
+          onClick={onStatusFilterToggle ? () => onStatusFilterToggle("certified") : undefined}
         />
         <KpiTile
           label="Waiting for review"
           value={stats.pendingReviewCount}
-          hint={isOwnProfile ? "level 5 needs manager review" : "level 5 awaiting endorsement"}
+          hint={isOwnProfile ? "Level 5, needs manager approval" : "Level 5, awaiting endorsement"}
+          active={activeStatus === "pending_review"}
+          onClick={onStatusFilterToggle ? () => onStatusFilterToggle("pending_review") : undefined}
         />
+        {showReturnedTile && (
+          <KpiTile
+            label="Returned"
+            value={stats.returnedCount}
+            hint={isOwnProfile ? "Needs update" : "Returned for changes"}
+            active={activeStatus === "returned"}
+            onClick={onStatusFilterToggle ? () => onStatusFilterToggle("returned") : undefined}
+          />
+        )}
       </dl>
 
       {isOwnProfile && pendingReviews.length > 0 && onApproveReview && onReturnReview && (

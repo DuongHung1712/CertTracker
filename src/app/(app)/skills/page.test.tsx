@@ -162,6 +162,7 @@ describe("SkillsPage server component", () => {
       targetMemberId: null,
     });
     expect(html).toContain("My skills");
+    expect(html).toContain("Rate each skill from 0 to 5 and attach proof.");
     expect(html).toContain("Senior Software Engineer");
     expect(html).toContain("No skills rated yet");
     expect(html).toContain("Start rating skills");

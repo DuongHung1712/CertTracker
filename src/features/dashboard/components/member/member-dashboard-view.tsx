@@ -76,7 +76,7 @@ export function MemberDashboardView({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 pb-20">
+    <div className="flex min-w-0 flex-col gap-6 pb-24">
       <PageHeader
         title="Dashboard"
         description={subtitle}

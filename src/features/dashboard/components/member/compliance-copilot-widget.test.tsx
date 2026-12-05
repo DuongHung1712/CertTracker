@@ -67,4 +67,17 @@ describe("ComplianceCopilotWidget", () => {
     expect(contrastRatio(lightFg!, lightBg!)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(darkFg!, darkBg!)).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("collapses to an icon-only circular FAB below sm while keeping aria-label (TC-08)", () => {
+    render(<ComplianceCopilotWidget />);
+    const toggle = screen.getByRole("button", { name: "Ask about certificates" });
+    expect(toggle.getAttribute("aria-label")).toBe("Ask about certificates");
+    const classes = toggle.className.split(/\s+/);
+    expect(classes).toContain("size-12");
+    expect(classes).toContain("rounded-full");
+    expect(classes).toContain("sm:w-auto");
+    const label = toggle.querySelector("span");
+    expect(label?.className).toContain("hidden");
+    expect(label?.className).toContain("sm:inline");
+  });
 });
