@@ -50,7 +50,10 @@ describe("RecordSheet: Add certificate tour", () => {
     expect(tourProps).toMatchObject({ tour: "add-certificate", autoStart: true, keyboard: false });
     expect(tourProps?.startDelayMs).toBeGreaterThan(0);
     for (const step of tourProps?.steps ?? []) {
-      expect(document.querySelector(step.selector), step.selector).not.toBeNull();
+      expect(step.selector).toBeDefined();
+      if (step.selector) {
+        expect(document.querySelector(step.selector), step.selector).not.toBeNull();
+      }
     }
     expect(tourProps?.steps.some((step) => step.selector === '[data-tour="record-ai"]')).toBe(ai);
   });

@@ -29,7 +29,7 @@ test.beforeEach(restoreChau);
 test.afterEach(restoreChau);
 
 const heldValue = (page: Page) =>
-  page.locator("dl > div").filter({ has: page.getByText("Valid", { exact: true }) }).locator("dd").first();
+  page.locator("ul > li, dl > div").filter({ has: page.getByText("Valid", { exact: true }) }).locator("[data-slot=kpi-value], dd").first();
 
 async function openRowMenu(page: Page, rowText: string, item: string) {
   await expect(async () => {

@@ -11,7 +11,6 @@ import { MemberCertificatesList } from "@/features/dashboard/components/member/m
 import { MemberKpiCards } from "@/features/dashboard/components/member/member-kpi-cards";
 import { MemberLearningNow } from "@/features/dashboard/components/member/member-learning-now";
 import { MemberProfileCard } from "@/features/dashboard/components/member/member-profile-card";
-import { SkillsMatrixCard } from "@/features/dashboard/components/member/skills-matrix-card";
 import { Section, SectionError } from "@/features/dashboard/components/section";
 import { calculateMemberKpis, getAttentionRecord } from "@/features/dashboard/member-metrics";
 import { ExportLinks } from "@/features/export/components/export-links";
@@ -33,8 +32,6 @@ export function MemberDashboardView({
   learningItems = [],
   recordsError,
   learningError,
-  skillSummary,
-  skillsError,
   certificateOptions,
   providers = [],
   aiReaderEnabled = false,
@@ -99,25 +96,24 @@ export function MemberDashboardView({
 
       <RecordsRealtime />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="flex flex-col gap-6 lg:col-span-4 xl:col-span-4">
-          <MemberProfileCard fullName={fullName} teamName={teamName} careerRoleName={careerRoleName} yoeYears={yoeYears} />
-          {skillsError ? <SectionError title="My skills" /> : <SkillsMatrixCard summary={skillSummary} />}
-        </div>
+      <MemberProfileCard fullName={fullName} teamName={teamName} careerRoleName={careerRoleName} yoeYears={yoeYears} />
 
-        <div className="flex flex-col gap-6 lg:col-span-8 xl:col-span-8">
-          <Section title="Overview">
-            {recordsError ? <SectionError title="Overview" /> : <MemberKpiCards kpis={memberKpis} learningError={learningError} />}
-          </Section>
+      <Section title="Overview">
+        {recordsError ? <SectionError title="Overview" /> : <MemberKpiCards kpis={memberKpis} learningError={learningError} />}
+      </Section>
 
-          <MemberAttentionBanner attention={attention} onRenew={(record) => setLearningSheet({ examId: record.certificateId })} />
+      <MemberAttentionBanner attention={attention} onRenew={(record) => setLearningSheet({ examId: record.certificateId })} />
 
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-5">
           {learningError ? (
             <SectionError title="Learning now" />
           ) : (
             <MemberLearningNow items={journey} onAdd={() => setLearningSheet({ examId: null })} />
           )}
+        </div>
 
+        <div className="min-w-0 lg:col-span-7">
           {recordsError ? (
             <SectionError title="My certificates" />
           ) : (

@@ -47,7 +47,10 @@ describe("LearningSheet: Add learning tour", () => {
 
     expect(tourProps).toMatchObject({ tour: "add-learning", autoStart: true, keyboard: false });
     for (const step of tourProps?.steps ?? []) {
-      expect(document.querySelector(step.selector), step.selector).not.toBeNull();
+      expect(step.selector).toBeDefined();
+      if (step.selector) {
+        expect(document.querySelector(step.selector), step.selector).not.toBeNull();
+      }
     }
   });
 

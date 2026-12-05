@@ -122,11 +122,27 @@ describe("Delete draft action", () => {
     expect(html).not.toContain('aria-label="Delete Course Approved"');
   });
 
-  it("renders Pending Approval badge when a certificate is pending catalogue approval", () => {
+  it("renders a single Waiting for approval badge for pending certificates without Awaiting admin approval or Valid (HP2, E1)", () => {
     const html = render([
-      makeRecord({ id: "p1", certificateName: "Proposed Course", certificateCatalogueStatus: "pending" }),
+      doneRecord(120, { id: "p1", certificateName: "Proposed Course", approval: "waiting", certificateCatalogueStatus: "pending" }),
     ]);
-    expect(html).toContain("Awaiting admin approval");
+    expect(html.match(/data-slot="primary-status-badge"/g)).toHaveLength(1);
+    expect(html).toContain("Waiting for approval");
+    expect(html).not.toContain("Awaiting admin approval");
+    expect(html).not.toContain(">Valid<");
+  });
+
+  it("renders a single Valid badge for an approved active certificate (HP3) and Rejected for a returned one (E2)", () => {
+    const approvedHtml = render([doneRecord(120, { id: "v1", certificateName: "Valid Cert", approval: "approved" })]);
+    expect(approvedHtml.match(/data-slot="primary-status-badge"/g)).toHaveLength(1);
+    expect(approvedHtml).toContain("Valid");
+    expect(approvedHtml).not.toContain("Approved");
+
+    const returnedHtml = render([doneRecord(120, { id: "r1", certificateName: "Returned Cert", approval: "returned", approvalNote: "Blurry scan" })]);
+    expect(returnedHtml.match(/data-slot="primary-status-badge"/g)).toHaveLength(1);
+    expect(returnedHtml).toContain("Rejected");
+    expect(returnedHtml).toContain("Blurry scan");
+    expect(returnedHtml).not.toContain(">Valid<");
   });
 });
 
@@ -142,5 +158,32 @@ describe("Credential Vault record line", () => {
     const waiting = render([doneRecord(200, { id: "waiting", approval: "waiting" })]);
     expect(waiting).not.toContain("vault-credential-strip");
     expect(waiting).not.toContain("data-sealed");
+  });
+});
+
+describe("Certificate heading and View all link", () => {
+  it("gives h3 full title attribute and 2-line clamp instead of single-line truncate", () => {
+    const longName = "Enterprise Cloud Distributed Systems Architecture Professional Specialist Level Three";
+    const html = render([doneRecord(120, { id: "long", certificateName: longName })]);
+    expect(html).toContain(`title="${longName}"`);
+    expect(html).toContain("line-clamp-2 break-words");
+  });
+
+  it("renders View all (n) linking to /me on the default All tab when more than 8 records exist", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => doneRecord(120 + i, { id: `r-${i}`, certificateName: `Cert ${i}` }));
+    const html = render(nine);
+    expect(html).toContain('href="/me"');
+    expect(html).toContain("View all (9)");
+  });
+
+  it("renders empty state when records list is empty (E2) and omits 'not set' copy when providerName is null (X2)", () => {
+    const emptyHtml = render([]);
+    expect(emptyHtml).toContain("Nothing added yet");
+    expect(emptyHtml).toContain("Add your first certificate");
+
+    const noProviderHtml = render([doneRecord(120, { id: "np", certificateName: "Custom Cert", providerName: null, certTypeName: null })]);
+    expect(noProviderHtml).not.toMatch(/not set/i);
+    expect(noProviderHtml).not.toContain("undefined");
+    expect(noProviderHtml).not.toContain("null");
   });
 });

@@ -11,12 +11,29 @@ import { SkillsView } from "@/features/skills/components/skills-view";
 import { TourReplayButton } from "@/features/tour/components/tour-replay-button";
 import { listPendingSkillReviews, listSkillDirectoryMembers, loadSkillsWorkspace } from "@/features/skills/queries";
 
+import type { SkillVerificationFilter } from "@/features/skills/types";
+
 const SKILLS_DESCRIPTION = "Rate skills from 1 to 5 (0 is the default) and back them up with certificates, files, or links.";
+const VALID_STATUS_FILTERS = new Set<SkillVerificationFilter>([
+  "all",
+  "certified",
+  "pending_review",
+  "returned",
+  "self_assessed",
+]);
+
+function parseStatusFilter(raw: string | string[] | undefined): SkillVerificationFilter {
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim();
+  if (value && VALID_STATUS_FILTERS.has(value as SkillVerificationFilter)) {
+    return value as SkillVerificationFilter;
+  }
+  return "all";
+}
 
 export default async function SkillsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ memberId?: string | string[]; tour?: string | string[] }>;
+  searchParams: Promise<{ memberId?: string | string[]; tour?: string | string[]; status?: string | string[] }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -26,6 +43,7 @@ export default async function SkillsPage({
   const requestedMemberId = (Array.isArray(rawMemberId) ? rawMemberId[0] : rawMemberId)?.trim() || null;
   const rawTour = resolvedParams?.tour;
   const forceTour = (Array.isArray(rawTour) ? rawTour[0] : rawTour) === "1";
+  const initialStatus = parseStatusFilter(resolvedParams?.status);
 
   if (user.role === "member" && requestedMemberId && requestedMemberId !== user.memberId) {
     redirect("/skills");
@@ -120,6 +138,7 @@ export default async function SkillsPage({
         viewerMemberId={user.memberId}
         directoryMembers={directoryMembers}
         tourAutoStart={ownTour && (!user.toursSeen.includes("my-skills") || forceTour)}
+        initialStatus={initialStatus}
       />
     </div>
   );

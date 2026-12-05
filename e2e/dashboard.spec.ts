@@ -27,9 +27,9 @@ function section(page: Page, name: string): Locator {
 /** The value of one KPI tile inside a region ("Overview" unless said otherwise). */
 function tileValue(page: Page, label: string, region = "Overview"): Locator {
   return section(page, region)
-    .locator("dl > div")
+    .locator("ul > li, dl > div")
     .filter({ has: page.getByText(label, { exact: true }) })
-    .locator("dd")
+    .locator("[data-slot=kpi-value], dd")
     .first();
 }
 

@@ -2,13 +2,28 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Award, BookOpen, Clock, FileText, Pencil, Plus, ShieldAlert, Trash2, type LucideIcon } from "lucide-react";
+import {
+  Award,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
+  Clock,
+  FileText,
+  GraduationCap,
+  Hourglass,
+  Infinity as InfinityIcon,
+  LoaderCircle,
+  Minus,
+  Pencil,
+  Plus,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+  type LucideIcon,
+} from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { EmptyState } from "@/components/data/empty-state";
 import type { CertificateChoice } from "@/features/records/certificate-course";
-import { expiryMeta, toExpiryStatus, type ExpiryTone } from "@/components/status/expiry";
-import { ExpiryBadge } from "@/components/status/expiry-badge";
-import { ApprovalBadge, CatalogueStatusBadge, RecordStatusLabel } from "@/components/status/record-status";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,11 +31,17 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import {
   filterMemberRecords,
   getMemberTabCounts,
+  inMemberView,
   type MemberSort,
   type MemberTab,
 } from "@/features/dashboard/member-metrics";
+import {
+  getPrimaryStatus,
+  type PrimaryStatus,
+  type PrimaryStatusTone,
+} from "@/features/dashboard/components/member/certificate-primary-status";
 import { isApprovedDone, isRecordDeletableByMember, kindCounts, learningPath } from "@/features/records/kind";
-import { CERTIFICATE_KIND_NOUN } from "@/features/certificates/schema";
+import { CERTIFICATE_KIND_LABEL, CERTIFICATE_KIND_NOUN } from "@/features/certificates/schema";
 import { RecordSheet } from "@/features/records/components/record-sheet";
 import { deleteRecord } from "@/features/records/actions";
 import type { RecordRow } from "@/features/records/queries";
@@ -29,29 +50,85 @@ import { pluralize } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-type TileTone = ExpiryTone | "in-progress" | "neutral";
+// Literal class strings so Tailwind generates them; status utilities match ExpiryBadge.
+const TILE: Record<PrimaryStatusTone, string> = {
+  active: "border-status-active-border bg-status-active-bg text-status-active-fg",
+  "expiring-60": "border-status-expiring-60-border bg-status-expiring-60-bg text-status-expiring-60-fg",
+  "expiring-soon": "border-status-expiring-soon-border bg-status-expiring-soon-bg text-status-expiring-soon-fg",
+  expired: "border-status-expired-border bg-status-expired-bg text-status-expired-fg",
+  "no-expiry": "border-status-no-expiry-border bg-status-no-expiry-bg text-status-no-expiry-fg",
+  na: "border-status-na-border bg-status-na-bg text-status-na-fg",
+  waiting: "border-border bg-secondary text-secondary-foreground",
+  rejected: "border-destructive/30 bg-destructive/10 text-destructive",
+  "in-progress": "border-primary/20 bg-primary/10 text-primary",
+  neutral: "border-border bg-muted text-muted-foreground",
+};
 
-// Literal class strings so Tailwind generates them; the status utilities are the ones ExpiryBadge uses.
-const TILE: Record<TileTone, { icon: LucideIcon; className: string }> = {
-  active: { icon: Award, className: "border-status-active-border bg-status-active-bg text-status-active-fg" },
-  "expiring-60": { icon: Clock, className: "border-status-expiring-60-border bg-status-expiring-60-bg text-status-expiring-60-fg" },
-  "expiring-soon": { icon: Clock, className: "border-status-expiring-soon-border bg-status-expiring-soon-bg text-status-expiring-soon-fg" },
-  expired: { icon: ShieldAlert, className: "border-status-expired-border bg-status-expired-bg text-status-expired-fg" },
-  "no-expiry": { icon: Award, className: "border-status-no-expiry-border bg-status-no-expiry-bg text-status-no-expiry-fg" },
-  na: { icon: BookOpen, className: "border-status-na-border bg-status-na-bg text-status-na-fg" },
-  "in-progress": { icon: BookOpen, className: "border-primary/20 bg-primary/10 text-primary" },
-  neutral: { icon: BookOpen, className: "border-border bg-muted text-muted-foreground" },
+const BADGE_TONE_CLASS: Record<PrimaryStatusTone, string> = {
+  ...TILE,
+  expired: "border-status-expired-border bg-status-expired-bg text-status-expired-fg font-semibold",
+  rejected: "border-destructive/30 bg-destructive/10 text-destructive font-semibold",
+};
+
+const BADGE_ICON: Record<PrimaryStatusTone, LucideIcon> = {
+  active: CircleCheck,
+  "expiring-60": Clock,
+  "expiring-soon": TriangleAlert,
+  expired: CircleX,
+  "no-expiry": InfinityIcon,
+  na: Minus,
+  waiting: Hourglass,
+  rejected: Undo2,
+  "in-progress": LoaderCircle,
+  neutral: CircleDashed,
+};
+
+const LIVE_DOT_TONES = new Set<PrimaryStatusTone>(["active", "expiring-60", "expiring-soon", "expired", "no-expiry"]);
+
+function PrimaryStatusBadge({ status, counted }: { status: PrimaryStatus; counted: boolean }) {
+  const Icon = BADGE_ICON[status.tone];
+  const showLiveDot = counted && LIVE_DOT_TONES.has(status.tone);
+  const badge = (
+    <span
+      data-slot="primary-status-badge"
+      data-status-tone={status.tone}
+      title={status.detail ?? undefined}
+      className={cn(
+        "inline-flex h-6 items-center gap-1 rounded-sm border px-1.5 text-caption font-medium whitespace-nowrap",
+        BADGE_TONE_CLASS[status.tone],
+      )}
+    >
+      {showLiveDot && <span className="vault-live-dot" aria-hidden />}
+      <Icon aria-hidden className="size-3.5 shrink-0" />
+      {status.label}
+      {status.detail && <span className="sr-only">, {status.detail}</span>}
+    </span>
+  );
+
+  if (!status.detail) return badge;
+
+  return (
+    <Tooltip>
+      <TooltipTrigger render={badge} />
+      <TooltipContent>{status.detail}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The icon tells the kind apart (exam vs course); the colour tells the status. */
+const KIND_ICON = { exam: Award, completion: GraduationCap } as const;
+
+const VIEW_ALL_HREF: Record<MemberTab, string> = {
+  all: "/me",
+  valid: "/me?view=held",
+  expiring: "/me?view=needs-action",
+  in_progress: "/me?tab=learning&status=in_progress",
 };
 
 /** "2 exam certificates, 1 course certificate": the two kinds are counted apart, never as one "certificates". */
 function learningSummary(records: RecordRow[]): string {
   const { exam, completion } = kindCounts(records);
   return `${pluralize(exam, "exam certificate")}, ${pluralize(completion, "course certificate")}`;
-}
-
-function tileTone(record: RecordRow): TileTone {
-  if (record.status === "done") return expiryMeta(toExpiryStatus(record.expiryStatus)).tone;
-  return record.status === "in_progress" ? "in-progress" : "neutral";
 }
 
 export function MemberCertificatesList({
@@ -84,6 +161,9 @@ export function MemberCertificatesList({
   const filteredRecords = filterMemberRecords(records, tab, sort);
   const visibleRecords = filteredRecords.slice(0, 8);
   const hasMore = filteredRecords.length > 8;
+  const viewAllHref = VIEW_ALL_HREF[tab];
+  // `all` and `valid` match /me and /me?view=held 1-to-1 (`isHeld`); `needs-action` also includes expired items.
+  const viewAllLabel = tab === "all" || tab === "valid" ? `View all (${filteredRecords.length})` : "View all in My certificates";
 
   const [confirmDeleteRecord, setConfirmDeleteRecord] = useState<RecordRow | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -131,14 +211,14 @@ export function MemberCertificatesList({
 
         {records.length > 0 && (
           <Tabs value={tab} onValueChange={(val) => setTab(val as MemberTab)} className="w-full">
-            <TabsList className="h-auto flex-wrap gap-1 overflow-visible bg-muted/60 p-1 rounded-md group-data-horizontal/tabs:h-auto">
-              <TabsTrigger value="all" className="text-caption">
+            <TabsList className="h-auto w-full flex-wrap gap-1 overflow-visible rounded-md bg-muted/60 p-1 group-data-horizontal/tabs:h-auto sm:w-fit">
+              <TabsTrigger value="all" className="h-auto min-h-8 py-1.5 text-caption">
                 {`All (${tabCounts.all})`}
               </TabsTrigger>
-              <TabsTrigger value="valid" className="text-caption">
+              <TabsTrigger value="valid" className="h-auto min-h-8 py-1.5 text-caption">
                 {`Valid (${tabCounts.valid})`}
               </TabsTrigger>
-              <TabsTrigger value="expiring" className="text-caption">
+              <TabsTrigger value="expiring" className="h-auto min-h-8 py-1.5 whitespace-normal text-center text-caption">
                 {`Expiring within 60 days (${tabCounts.expiring})`}
               </TabsTrigger>
             </TabsList>
@@ -165,13 +245,14 @@ export function MemberCertificatesList({
       ) : (
         <div className="flex flex-col gap-3">
           {visibleRecords.map((record) => {
-            // Verified = counted (approved, not renewed) and still valid; a Waiting or Returned item is not.
-            const isVerified =
-              isApprovedDone(record) && (record.expiryStatus === "Active" || record.expiryStatus === "No Expiry");
+            // Verified uses the same `held` predicate as the Valid KPI tile and Valid filter tab.
+            const isVerified = inMemberView(record, "held");
             // A held credential (approved, not renewed) reads as a certificate in the Credential Vault style.
             const isHeld = isApprovedDone(record);
-            const tone = tileTone(record);
-            const { icon: TileIcon, className: tileClassName } = TILE[tone];
+            const primaryStatus = getPrimaryStatus(record);
+            const tone = primaryStatus.tone;
+            const tileClassName = TILE[tone];
+            const TileIcon = KIND_ICON[record.certificateKind];
 
             return (
               <div
@@ -184,22 +265,24 @@ export function MemberCertificatesList({
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-start gap-3 min-w-0">
                     <div
-                      aria-hidden="true"
+                      title={CERTIFICATE_KIND_LABEL[record.certificateKind]}
                       data-tone={tone}
                       data-sealed={isHeld ? "true" : undefined}
                       className={cn("size-9 shrink-0 rounded-md border flex items-center justify-center", tileClassName)}
                     >
-                      <TileIcon className="size-4" />
+                      <TileIcon className="size-4" aria-hidden="true" />
+                      <span className="sr-only">{CERTIFICATE_KIND_LABEL[record.certificateKind]}</span>
                     </div>
 
                     <div className="flex flex-col min-w-0">
-                      <h3 className="text-body font-semibold text-foreground leading-snug truncate">
+                      <h3 className="text-body font-semibold text-foreground leading-snug line-clamp-2 break-words" title={record.certificateName}>
                         {record.certificateName}
                       </h3>
-                      <p className="text-caption text-muted-foreground truncate">
-                        {record.providerName ?? "Provider not set"}
-                        {record.certTypeName ? ` · ${record.certTypeName}` : ""}
-                      </p>
+                      {[record.providerName, record.certTypeName].filter(Boolean).length > 0 && (
+                        <p className="text-caption text-muted-foreground truncate">
+                          {[record.providerName, record.certTypeName].filter(Boolean).join(" · ")}
+                        </p>
+                      )}
                       {record.certificateKind === "exam" && (
                         <p className="text-caption text-muted-foreground truncate">{learningPath(record)}</p>
                       )}
@@ -207,19 +290,7 @@ export function MemberCertificatesList({
                   </div>
 
                   <div className="flex min-w-0 flex-wrap items-center gap-2 self-start sm:shrink-0 sm:flex-nowrap sm:self-center">
-                    {record.status === "done" && record.expiryStatus ? (
-                      <ExpiryBadge
-                        status={record.expiryStatus}
-                        daysToExpiry={record.daysToExpiry}
-                        expiryDate={record.expiryDate}
-                        kind={record.certificateKind}
-                        counted={isApprovedDone(record)}
-                      />
-                    ) : (
-                      <RecordStatusLabel status={record.status} />
-                    )}
-                    {record.status === "done" && <ApprovalBadge approval={record.approval} />}
-                    <CatalogueStatusBadge status={record.certificateCatalogueStatus} />
+                    <PrimaryStatusBadge status={primaryStatus} counted={isHeld} />
 
                     <div className="flex items-center gap-1">
                       {record.hasEvidence && (
@@ -313,10 +384,10 @@ export function MemberCertificatesList({
       {hasMore && (
         <div className="flex justify-center border-t border-border pt-3">
           <Link
-            href="/me"
+            href={viewAllHref}
             className={cn(buttonVariants({ variant: "outline" }))}
           >
-            View all ({filteredRecords.length})
+            {viewAllLabel}
           </Link>
         </div>
       )}

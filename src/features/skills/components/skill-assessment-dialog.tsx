@@ -214,6 +214,7 @@ function AssessmentForm({
             min={0}
             max={50}
             step={0.5}
+            onFocus={(e) => e.currentTarget.select()}
             aria-required="true"
             aria-invalid={!!yearsError}
             disabled={pending || removing}

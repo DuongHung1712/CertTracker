@@ -394,3 +394,156 @@ describe("RecordSheet is for certificates only (decision #72)", () => {
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });
+
+describe("RecordSheet close and unsaved changes guard", () => {
+  const existing = makeRecord({
+    id: "r-edit",
+    memberId: "m1",
+    certificateId: "e1",
+    certificateName: "AWS Associate",
+    certificateKind: "exam",
+    courseId: "e1",
+    status: "done",
+    progress: 100,
+    issuedDate: "2024-01-15",
+    certificateUrl: null,
+    notes: null,
+    approval: "approved",
+  });
+
+  it("closes immediately on Esc in Edit mode without showing Discard dialog when nothing was edited", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Edit certificate" })).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("closes only the combobox popup on Esc when open, then closes the Sheet on the next Esc", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+
+    const input = certificateInput(/^Certificate/);
+    await userEvent.click(input);
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
+
+    // First Esc closes the combobox popup only; Sheet stays open
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(input.value).toBe("AWS Associate");
+
+    // Second Esc (popup closed) closes the Sheet without Discard dialog
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("closes immediately on Cancel in Edit mode without showing Discard dialog when nothing was edited", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("asks before discarding when the user edits a field in Edit mode and presses Esc", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields
+        fixedMemberId="m1"
+      />,
+    );
+
+    await userEvent.type(screen.getByLabelText("Notes"), "Updated note");
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});

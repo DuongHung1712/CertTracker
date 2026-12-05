@@ -82,6 +82,8 @@ export interface SkillsViewProps {
   directoryMembers?: Array<{ id: string; code: string; fullName: string; teamName: string | null }>;
   /** Own profile, first visit or `?tour=1`: the page decides, this view knows which steps have targets. */
   tourAutoStart?: boolean;
+  /** Optional initial verification status filter from `?status=` query param (e.g. `returned`). */
+  initialStatus?: SkillVerificationFilter;
 }
 
 export function SkillsView({
@@ -90,6 +92,7 @@ export function SkillsView({
   viewerMemberId = null,
   directoryMembers = [],
   tourAutoStart = false,
+  initialStatus = "all",
 }: SkillsViewProps) {
   const [catalogSkills, setCatalogSkills] = React.useState<Skill[]>(workspace.catalogSkills);
   const [prevWorkspaceCatalog, setPrevWorkspaceCatalog] = React.useState(workspace.catalogSkills);
@@ -107,7 +110,7 @@ export function SkillsView({
   }
 
   const [category, setCategory] = React.useState<"all" | SkillCategory>("all");
-  const [status, setStatus] = React.useState<SkillVerificationFilter>("all");
+  const [status, setStatus] = React.useState<SkillVerificationFilter>(initialStatus);
   const [query, setQuery] = React.useState("");
   const [sortBy, setSortBy] = React.useState<SkillSortOption>("level-desc");
   const [viewMode, setViewMode] = React.useState<"grid" | "table">("table");

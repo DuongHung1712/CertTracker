@@ -380,7 +380,18 @@ export function LearningSheet({
             Progress (%)
             <RequiredMark />
           </FieldLabel>
-          <Input id="learning-progress" type="number" min={0} max={99} className="h-9" aria-required {...form.register("progress")} aria-invalid={!!errors.progress} />
+          <Input
+            id="learning-progress"
+            type="number"
+            min={0}
+            max={99}
+            className="h-9"
+            aria-required
+            // Select the value on focus so typing replaces the default 0 instead of giving "05".
+            onFocus={(e) => e.currentTarget.select()}
+            {...form.register("progress")}
+            aria-invalid={!!errors.progress}
+          />
           <FieldError errors={[errors.progress]} />
         </Field>
       )}

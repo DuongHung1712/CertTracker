@@ -93,10 +93,11 @@ export function ComplianceCopilotWidget() {
 
       {/* Floating Toggle Button */}
       <Button
+        variant="outline"
         size="lg"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className="gap-2 rounded-lg shadow-lg h-12 px-4 bg-primary text-primary-foreground hover:bg-primary/90 transition-transform active:scale-95"
+        className="gap-2 rounded-lg shadow-md h-12 px-4 bg-accent text-accent-foreground border-primary/30 hover:bg-accent/85 hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground dark:bg-accent dark:border-primary/40 dark:hover:bg-accent/85 transition-transform active:scale-95"
       >
         <MessageSquare className="size-5" aria-hidden="true" />
         <span className="text-body font-medium">Ask about certificates</span>

@@ -14,11 +14,16 @@ function isElementVisible(el: Element): boolean {
 
 function buildDriverSteps(steps: TourStep[]): DriveStep[] {
   return steps.map((step) => {
-    const el = document.querySelector(step.selector);
     const popover = {
       title: step.title,
       description: step.description,
     };
+
+    if (!step.selector) {
+      return { popover };
+    }
+
+    const el = document.querySelector(step.selector);
 
     if (el && isElementVisible(el)) {
       return {

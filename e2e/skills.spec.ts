@@ -33,10 +33,8 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
 
     await acceptInvitation(member, email, hash);
 
-    // Dashboard SkillsMatrixCard starts empty with "Rate skills" CTA.
-    const skillsSection = member.getByRole("region", { name: "My skills", exact: true });
-    await expect(skillsSection.getByText("No skills rated yet")).toBeVisible();
-    await skillsSection.getByRole("link", { name: "Rate skills" }).click();
+    // Navigate to /skills from the sidebar navigation.
+    await member.getByRole("link", { name: "My skills" }).click();
     await expect(member).toHaveURL(/\/skills$/);
 
     // Fresh member sees zero fake skills and clicks "Start rating skills".
@@ -123,15 +121,11 @@ test("empty member rates, edits 0.5y, persists across reload, and completes Leve
       .click();
     await expect(reviewQueue.getByRole("listitem").filter({ hasText: pilotName })).toHaveCount(0);
 
-    // Member reloads /skills and /dashboard: Level 5 is Certified and dashboard card updates.
+    // Member reloads /skills: Level 5 is Certified.
     await member.reload();
     await member.getByRole("button", { name: "Card view" }).click(); // /skills opens in table view
     await expect(pgCard).toContainText("Level 5 · SME / Expert");
     await expect(pgCard).toContainText("Certified");
-
-    await member.goto("/dashboard");
-    await expect(skillsSection).toContainText("2");
-    await expect(skillsSection.getByRole("link", { name: "View skills" })).toHaveAttribute("href", "/skills");
   } finally {
     await memberContext.close();
     await managerContext.close();

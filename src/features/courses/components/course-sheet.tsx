@@ -140,6 +140,7 @@ export function CourseSheet({
             min={0}
             step="any"
             className="h-9"
+            onFocus={(e) => e.currentTarget.select()}
             {...form.register("cost")}
             aria-invalid={!!form.formState.errors.cost}
           />
