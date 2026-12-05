@@ -7,6 +7,23 @@ import { formatNumber } from "@/lib/format";
 import { EVIDENCE_EMPTY_MESSAGE, EVIDENCE_TOO_LARGE_MESSAGE, EVIDENCE_WRONG_TYPE_MESSAGE } from "@/lib/storage/evidence";
 import { cn } from "@/lib/utils";
 
+/** Why a picked file is refused, or null when it may be used. Shared by every evidence picker so the checks agree. */
+export function fileRejectReason(
+  candidate: File,
+  accept: string,
+  maxBytes: number,
+  messages: { empty?: string; tooLarge?: string; wrongType?: string } = {},
+): string | null {
+  if (candidate.size === 0) return messages.empty ?? EVIDENCE_EMPTY_MESSAGE;
+  if (candidate.size > maxBytes) return messages.tooLarge ?? EVIDENCE_TOO_LARGE_MESSAGE;
+  const allowed = accept.split(",").map((type) => type.trim());
+  const lowerName = candidate.name.toLowerCase();
+  if (!allowed.some((type) => (type.startsWith(".") ? lowerName.endsWith(type) : type === candidate.type))) {
+    return messages.wrongType ?? EVIDENCE_WRONG_TYPE_MESSAGE;
+  }
+  return null;
+}
+
 /**
  * Single-file drop area with a real (visually hidden) file input, so keyboard and screen-reader
  * users get the native picker. Checks are fast feedback only — the server re-validates by magic bytes.
@@ -45,11 +62,12 @@ export function FileDropzone({
 
   function pick(candidate: File | undefined) {
     if (!candidate) return;
-    const allowed = accept.split(",").map((type) => type.trim());
-    if (candidate.size === 0) return onReject(emptyMessage);
-    if (candidate.size > maxBytes) return onReject(tooLargeMessage);
-    const lowerName = candidate.name.toLowerCase();
-    if (!allowed.some((type) => (type.startsWith(".") ? lowerName.endsWith(type) : type === candidate.type))) return onReject(wrongTypeMessage);
+    const reason = fileRejectReason(candidate, accept, maxBytes, {
+      empty: emptyMessage,
+      tooLarge: tooLargeMessage,
+      wrongType: wrongTypeMessage,
+    });
+    if (reason) return onReject(reason);
     onChange(candidate);
   }
 

@@ -6,7 +6,7 @@ describe("dashboardTourSteps", () => {
   it("returns personal and catalogue steps for a linked member", () => {
     const steps = dashboardTourSteps("member", true);
     expect(steps.map((step) => step.selector)).toEqual([
-      "#main-content",
+      undefined,
       '[data-tour="nav-/me"]',
       '[data-tour="nav-/skills"]',
       '[data-tour="nav-/goals"]',
@@ -48,9 +48,10 @@ describe("dashboardTourSteps", () => {
     ["manager", false],
     ["admin", true],
     ["admin", false],
-  ])("always starts at #main-content, ends at user-menu, and has <= 8 steps (%s, hasMember=%s)", (role, hasMember) => {
+  ])("always starts centred without a selector, ends at user-menu, and has <= 8 steps (%s, hasMember=%s)", (role, hasMember) => {
     const steps = dashboardTourSteps(role, hasMember);
-    expect(steps[0]?.selector).toBe("#main-content");
+    expect(steps[0]?.selector).toBeUndefined();
+    expect(steps[0]?.title).toBe("Welcome to CertTracker");
     expect(steps.at(-1)?.selector).toBe('[data-tour="user-menu"]');
     expect(steps.length).toBeLessThanOrEqual(8);
   });

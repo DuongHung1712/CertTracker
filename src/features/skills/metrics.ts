@@ -126,7 +126,7 @@ export function calculateSkillStats(skills: Skill[]): SkillStats {
     else if (s.verification === "pending_review") pendingReview++;
     else if (s.verification === "returned") returned++;
 
-    if (s.currentLevel >= 4) strong++;
+    if (s.currentLevel >= STRONG_SKILL_LEVEL) strong++;
   }
 
   const averageLevel = Math.round((sumLevel / total) * 10) / 10;
@@ -204,3 +204,14 @@ export function getCategoryCounts(skills: Skill[]): Record<string, number> {
   }
   return counts;
 }
+
+/** Level 4 and up counts as strong: the KPI tile and the "Add proof" nudge use the same line. */
+export const STRONG_SKILL_LEVEL = 4;
+
+/** Proof matters most where a reviewer or the strong-skill count will look at it. */
+export const shouldEmphasizeAddProof = (skill: Pick<Skill, "currentLevel" | "verification">): boolean =>
+  skill.currentLevel >= STRONG_SKILL_LEVEL || skill.verification === "pending_review";
+
+/** The manager's return note, only while the skill is returned; blank notes read as none. */
+export const returnNote = (skill: Pick<Skill, "verification" | "reviewNote">): string | undefined =>
+  skill.verification === "returned" ? skill.reviewNote?.trim() || undefined : undefined;

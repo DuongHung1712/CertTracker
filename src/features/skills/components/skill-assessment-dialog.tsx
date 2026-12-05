@@ -5,7 +5,7 @@ import { Check, ExternalLink, Paperclip, Trash2, Undo2 } from "lucide-react";
 import { LEVEL_SCALE_GUIDE, SKILL_LEVELS, updateSkillAssessmentSchema } from "../schema";
 import type { Skill, SkillLevel } from "../types";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FileDropzone } from "@/components/file-dropzone";
+import { FileDropzone, fileRejectReason } from "@/components/file-dropzone";
 import { RequiredMark } from "@/components/required-mark";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,15 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES } from "@/lib/storage/evidence";
 import { cn } from "@/lib/utils";
+
+const LEVEL_CARD_DESCRIPTIONS: Record<SkillLevel, string> = {
+  0: "No experience yet",
+  1: "Theory only; needs guidance",
+  2: "Basic tasks with support",
+  3: "Works independently on most tasks",
+  4: "Go-to person; mentors others",
+  5: "Deep authority; shapes direction",
+};
 
 export interface SkillAssessmentUpdate {
   skillId: string;
@@ -71,7 +80,23 @@ function AssessmentForm({
   const yearsInputRef = React.useRef<HTMLInputElement>(null);
   const noteInputRef = React.useRef<HTMLTextAreaElement>(null);
   const urlInputRef = React.useRef<HTMLInputElement>(null);
+  const replaceInputRef = React.useRef<HTMLInputElement>(null);
   const needsReview = LEVEL_SCALE_GUIDE[level].requiresReview;
+  const hasExistingFile = Boolean(skill.evidenceFileUrl && !removeExistingFile && !evidenceFile);
+
+  function handleReplaceFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const candidate = e.target.files?.[0];
+    e.target.value = "";
+    if (!candidate) return;
+    const reason = fileRejectReason(candidate, EVIDENCE_ACCEPT, MAX_EVIDENCE_BYTES);
+    if (reason) {
+      setFileError(reason);
+      return;
+    }
+    setEvidenceFile(candidate);
+    setFileError(null);
+    setRemoveExistingFile(false);
+  }
 
   function handleLevelKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
     if (pending || removing) return;
@@ -187,11 +212,22 @@ function AssessmentForm({
                     selected ? "border-primary bg-primary/10" : "border-border bg-card hover:bg-muted/50",
                   )}
                 >
-                  <span className="flex w-full items-center justify-between font-medium text-foreground">
-                    {lvl} · {info.title}
-                    {selected && <Check className="size-3.5 text-primary" aria-hidden />}
+                  <span className="flex w-full items-center justify-between gap-1 font-medium text-foreground">
+                    <span>
+                      {lvl} · {info.title}
+                    </span>
+                    {selected && (
+                      <span
+                        aria-hidden="true"
+                        className="grid size-4 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                      >
+                        <Check className="size-2.5" strokeWidth={3} aria-hidden />
+                      </span>
+                    )}
                   </span>
-                  <span className="line-clamp-2 text-muted-foreground">{info.officialLegend}</span>
+                  <span className="break-words text-muted-foreground" title={info.officialLegend}>
+                    {LEVEL_CARD_DESCRIPTIONS[lvl]}
+                  </span>
                 </button>
               );
             })}
@@ -214,6 +250,7 @@ function AssessmentForm({
             min={0}
             max={50}
             step={0.5}
+            onFocus={(e) => e.currentTarget.select()}
             aria-required="true"
             aria-invalid={!!yearsError}
             disabled={pending || removing}
@@ -249,7 +286,7 @@ function AssessmentForm({
         </Field>
 
         <Field data-invalid={!!urlError}>
-          <FieldLabel htmlFor="skill-evidence-url">Evidence link (optional)</FieldLabel>
+          <FieldLabel htmlFor="skill-evidence-url">Evidence link</FieldLabel>
           <Input
             ref={urlInputRef}
             id="skill-evidence-url"
@@ -270,46 +307,70 @@ function AssessmentForm({
         </Field>
 
         <Field data-invalid={!!fileError}>
-          <FieldLabel htmlFor="skill-evidence-file">Evidence file (optional)</FieldLabel>
-          {skill.evidenceFileUrl && !removeExistingFile && !evidenceFile && (
-            <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-caption">
+          <FieldLabel htmlFor="skill-evidence-file">Evidence file</FieldLabel>
+          {hasExistingFile ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-caption">
+              <input
+                ref={replaceInputRef}
+                id="skill-evidence-file"
+                type="file"
+                accept={EVIDENCE_ACCEPT}
+                disabled={pending || removing}
+                className="sr-only"
+                onChange={handleReplaceFileChange}
+              />
               <a
                 href={skill.evidenceFileUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-w-0 items-center gap-1.5 font-medium text-primary hover:underline"
+                className="inline-flex min-h-6 min-w-6 items-center gap-1.5 py-0.5 font-medium text-primary hover:underline"
               >
                 <Paperclip className="size-3.5 shrink-0" aria-hidden />
                 <span className="truncate">View uploaded evidence</span>
                 <ExternalLink className="size-3 shrink-0" aria-hidden />
               </a>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={pending || removing}
-                onClick={() => setRemoveExistingFile(true)}
-                className="h-7 px-2 text-muted-foreground hover:text-destructive"
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-                Remove
-              </Button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pending || removing}
+                  onClick={() => replaceInputRef.current?.click()}
+                  className="h-7 px-2.5"
+                >
+                  Replace
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending || removing}
+                  onClick={() => {
+                    setRemoveExistingFile(true);
+                    setFileError(null);
+                  }}
+                  className="h-7 px-2 text-muted-foreground hover:text-destructive"
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Remove file
+                </Button>
+              </div>
             </div>
+          ) : (
+            <FileDropzone
+              id="skill-evidence-file"
+              file={evidenceFile}
+              onChange={(nextFile) => {
+                setEvidenceFile(nextFile);
+                setFileError(null);
+                if (nextFile) setRemoveExistingFile(false);
+              }}
+              accept={EVIDENCE_ACCEPT}
+              maxBytes={MAX_EVIDENCE_BYTES}
+              onReject={setFileError}
+              disabled={pending || removing}
+            />
           )}
-          <FileDropzone
-            id="skill-evidence-file"
-            file={evidenceFile}
-            onChange={(nextFile) => {
-              setEvidenceFile(nextFile);
-              setFileError(null);
-              if (nextFile) setRemoveExistingFile(false);
-            }}
-            accept={EVIDENCE_ACCEPT}
-            maxBytes={MAX_EVIDENCE_BYTES}
-            onReject={setFileError}
-            disabled={pending || removing}
-          />
-          <FieldDescription>PDF, JPG, PNG, or WebP up to 4 MB (screenshots, reports, or certificates).</FieldDescription>
           <FieldError errors={fileError ? [{ message: fileError }] : []} />
         </Field>
 
@@ -322,7 +383,7 @@ function AssessmentForm({
               disabled={pending || removing}
               onClick={() => setConfirmRemove(true)}
             >
-              Remove
+              Remove rating
             </Button>
           )}
           <Button type="button" variant="outline" disabled={pending || removing} onClick={onClose}>
@@ -337,9 +398,9 @@ function AssessmentForm({
       <ConfirmDialog
         open={confirmRemove}
         onOpenChange={setConfirmRemove}
-        title={`Remove ${skill.name} from your skills?`}
+        title={`Remove ${skill.name} rating?`}
         description="Your rating, years of experience, note, and any attached evidence for this skill will be removed from your profile."
-        confirmLabel="Remove"
+        confirmLabel="Remove rating"
         pendingLabel="Removing…"
         pending={removing}
         onConfirm={handleConfirmRemove}

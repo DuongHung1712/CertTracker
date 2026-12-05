@@ -30,26 +30,26 @@ export function SkillsMatrixCard({ summary = EMPTY_SUMMARY }: { summary?: Member
 
       {hasSkills ? (
         <>
-          <dl className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background/50 p-2.5">
+          <dl className="grid grid-cols-2 gap-y-3 sm:grid-cols-4 sm:gap-y-0 sm:divide-x divide-border">
+            <div className="flex flex-col gap-0.5 pr-3 sm:px-4 sm:first:pl-0 sm:last:pr-0">
               <dt className="text-label uppercase text-muted-foreground">Rated skills</dt>
               <dd className="text-body font-semibold tabular-nums text-foreground">
                 {formatNumber(summary.totalSkills)}
               </dd>
             </div>
-            <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background/50 p-2.5">
+            <div className="flex flex-col gap-0.5 pl-3 sm:px-4 sm:first:pl-0 sm:last:pr-0">
               <dt className="text-label uppercase text-muted-foreground">Average level</dt>
               <dd className="text-body font-semibold tabular-nums text-foreground">
                 {summary.averageLevel.toFixed(1)}
               </dd>
             </div>
-            <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background/50 p-2.5">
+            <div className="flex flex-col gap-0.5 pr-3 sm:px-4 sm:first:pl-0 sm:last:pr-0">
               <dt className="text-label uppercase text-muted-foreground">Certified</dt>
               <dd className="text-body font-semibold tabular-nums text-foreground">
                 {formatNumber(summary.certifiedCount)}
               </dd>
             </div>
-            <div className="flex flex-col gap-0.5 rounded-md border border-border bg-background/50 p-2.5">
+            <div className="flex flex-col gap-0.5 pl-3 sm:px-4 sm:first:pl-0 sm:last:pr-0">
               <dt className="text-label uppercase text-muted-foreground">Waiting for review</dt>
               <dd className="text-body font-semibold tabular-nums text-foreground">
                 {formatNumber(summary.pendingReviewCount)}
@@ -58,9 +58,14 @@ export function SkillsMatrixCard({ summary = EMPTY_SUMMARY }: { summary?: Member
           </dl>
 
           {summary.returnedCount > 0 && (
-            <p className="text-caption font-medium text-destructive">
-              {pluralize(summary.returnedCount, "skill")} returned for changes
-            </p>
+            <Link
+              href="/skills?status=returned"
+              aria-label={`${pluralize(summary.returnedCount, "skill")} returned for changes`}
+              className="inline-flex w-fit items-center gap-1 rounded-full bg-destructive/10 px-3 py-1 text-caption font-medium text-destructive transition-colors hover:bg-destructive/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              <span>{pluralize(summary.returnedCount, "skill")} returned for changes</span>
+              <span aria-hidden="true">→</span>
+            </Link>
           )}
 
           <Link

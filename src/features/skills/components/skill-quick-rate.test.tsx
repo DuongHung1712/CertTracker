@@ -29,6 +29,11 @@ describe("SkillQuickRate component", () => {
     expect(radios[3].getAttribute("aria-checked")).toBe("true");
     expect(radios[0].getAttribute("aria-checked")).toBe("false");
     expect(radios[4].getAttribute("aria-checked")).toBe("false");
+
+    // H10: Native title matches "{n} · {LEVEL_SCALE_GUIDE[n].title}"
+    expect(radios[0].getAttribute("title")).toBe("0 · None");
+    expect(radios[1].getAttribute("title")).toBe("1 · Novice");
+    expect(radios[5].getAttribute("title")).toBe("5 · SME / Expert");
   });
 
   it("triggers onRate callback when a pill is clicked", async () => {

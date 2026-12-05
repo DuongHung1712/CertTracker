@@ -18,12 +18,21 @@ const STATUS_STYLE = {
 } as const;
 
 /** How a skill's level is backed: a certificate, a pending manager review, a return note, or the member's own rating. */
-export function SkillStatus({ status, className }: { status: VerificationStatus; className?: string }) {
+export function SkillStatus({
+  status,
+  title,
+  className,
+}: {
+  status: VerificationStatus;
+  title?: string;
+  className?: string;
+}) {
   const { icon: Icon, tone, text, stamp } = STATUS_STYLE[status];
   return (
     <span
       data-status-tone={tone}
       data-stamp={stamp}
+      title={title}
       className={cn("inline-flex items-center gap-1 text-caption font-medium whitespace-nowrap", text, className)}
     >
       <span className="vault-live-dot" aria-hidden />

@@ -228,9 +228,26 @@ describe("loadSkillsWorkspace", () => {
     expect(result.benchmark.roleName).toBe("Senior Software Engineer");
     expect(result.benchmark.teamName).toBe("Team Cloud");
     expect(result.benchmark.experienceLevel).toBe("4.5 years of experience");
+    expect(result.benchmark.description).toBe("Rate each skill from 0 to 5 and attach proof.");
     expect(result.canEdit).toBe(true);
     expect(result.canReview).toBe(false);
     expect(result.isOwnProfile).toBe(true);
+  });
+
+  it("returns null roleName instead of placeholder when career role is not set", async () => {
+    state.careerProfileRow = {
+      career_role_name: null,
+      yoe_years: null,
+    };
+
+    const result = await loadSkillsWorkspace({
+      viewer: { role: "member", memberId: MEMBER_ID },
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.benchmark.roleName).toBeNull();
+    expect(result.benchmark.description).toBe("Rate each skill from 0 to 5 and attach proof.");
   });
 
   it("derives certifiedProof only from approved non-renewed non-expired training records joined with skill_certificate_links", async () => {

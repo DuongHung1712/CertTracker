@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { LayoutGrid, Table } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid, Table } from "lucide-react";
 import { toast } from "sonner";
 import {
   batchSaveSkillAssessments,
@@ -32,6 +32,7 @@ import { SkillReviewDialog, type SkillReviewTarget } from "./skill-review-dialog
 import { SKILL_STATUS_LABEL } from "./skill-status";
 import { SkillsHeader } from "./skills-header";
 import { SkillTable } from "./skill-table";
+import { useScrollableTabs } from "./use-scrollable-tabs";
 import { ProductTour } from "@/features/tour/components/product-tour";
 import { mySkillsTourSteps } from "@/features/tour/steps";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -82,6 +83,8 @@ export interface SkillsViewProps {
   directoryMembers?: Array<{ id: string; code: string; fullName: string; teamName: string | null }>;
   /** Own profile, first visit or `?tour=1`: the page decides, this view knows which steps have targets. */
   tourAutoStart?: boolean;
+  /** Optional initial verification status filter from `?status=` query param (e.g. `returned`). */
+  initialStatus?: SkillVerificationFilter;
 }
 
 export function SkillsView({
@@ -90,6 +93,7 @@ export function SkillsView({
   viewerMemberId = null,
   directoryMembers = [],
   tourAutoStart = false,
+  initialStatus = "all",
 }: SkillsViewProps) {
   const [catalogSkills, setCatalogSkills] = React.useState<Skill[]>(workspace.catalogSkills);
   const [prevWorkspaceCatalog, setPrevWorkspaceCatalog] = React.useState(workspace.catalogSkills);
@@ -107,7 +111,7 @@ export function SkillsView({
   }
 
   const [category, setCategory] = React.useState<"all" | SkillCategory>("all");
-  const [status, setStatus] = React.useState<SkillVerificationFilter>("all");
+  const [status, setStatus] = React.useState<SkillVerificationFilter>(initialStatus);
   const [query, setQuery] = React.useState("");
   const [sortBy, setSortBy] = React.useState<SkillSortOption>("level-desc");
   const [viewMode, setViewMode] = React.useState<"grid" | "table">("table");
@@ -127,7 +131,12 @@ export function SkillsView({
   );
 
   const mySkills = React.useMemo(() => catalogSkills.filter((s) => s.isSaved), [catalogSkills]);
-  const categoryCounts = React.useMemo(() => getCategoryCounts(mySkills), [mySkills]);
+  const allCategoryCounts = React.useMemo(() => getCategoryCounts(mySkills), [mySkills]);
+  const filteredForTabs = React.useMemo(
+    () => filterSkills(mySkills, { category: "all", verification: status, query }),
+    [mySkills, status, query],
+  );
+  const categoryCounts = React.useMemo(() => getCategoryCounts(filteredForTabs), [filteredForTabs]);
   const stats = React.useMemo(() => calculateSkillStats(mySkills), [mySkills]);
   const visibleSkills = React.useMemo(
     () => sortSkills(filterSkills(mySkills, { category, verification: status, query }), sortBy),
@@ -390,9 +399,20 @@ export function SkillsView({
 
   const hasRatedSkills = mySkills.length > 0;
   const tourSteps = React.useMemo(() => mySkillsTourSteps(hasRatedSkills), [hasRatedSkills]);
+  const {
+    tabsListRef,
+    canScrollLeft: canScrollTabsLeft,
+    canScrollRight: canScrollTabsRight,
+    updateScrollState: updateTabsScrollState,
+    scrollTabs: scrollCategoryTabs,
+    registerTab,
+  } = useScrollableTabs({
+    activeValue: category,
+    enabled: hasRatedSkills,
+  });
 
   const hasActiveFilters = category !== "all" || status !== "all" || query.trim() !== "";
-  const visibleCategories = SKILL_CATEGORIES.filter((c) => categoryCounts[c.id]);
+  const visibleCategories = SKILL_CATEGORIES.filter((c) => allCategoryCounts[c.id]);
   const reviewingSkillId =
     reviewingKey && reviewingKey.startsWith(`${workspace.targetMember.id}:`)
       ? reviewingKey.slice(workspace.targetMember.id.length + 1)
@@ -415,6 +435,8 @@ export function SkillsView({
         benchmark={workspace.benchmark}
         pendingReviews={pendingReviews}
         reviewingKey={reviewingKey}
+        activeStatus={status}
+        onStatusFilterToggle={(next) => setStatus((prev) => (prev === next ? "all" : next))}
         onOpenGuide={() => setGuideOpen(true)}
         onOpenBatchAssess={() => setBatchOpen(true)}
         onApproveReview={(review) => {
@@ -456,21 +478,78 @@ export function SkillsView({
           </div>
         ) : (
           <>
-            <Tabs value={category} onValueChange={(value) => setCategory(value as "all" | SkillCategory)}>
-              <TabsList
-                variant="line"
-                className="w-full flex-wrap border-b border-border group-data-horizontal/tabs:h-auto"
+            <div className="relative flex items-center">
+              {canScrollTabsLeft && (
+                <button
+                  type="button"
+                  aria-label="Scroll categories left"
+                  onClick={() => scrollCategoryTabs("left")}
+                  className="absolute left-0 z-10 flex h-full cursor-pointer items-center bg-gradient-to-r from-background via-background/95 to-transparent pr-3 pl-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <ChevronLeft aria-hidden className="size-4" />
+                </button>
+              )}
+              <Tabs
+                value={category}
+                onValueChange={(value) => setCategory(value as "all" | SkillCategory)}
+                className="w-full min-w-0"
               >
-                <TabsTrigger value="all" className="flex-none">
-                  All skills <span className="tabular-nums text-muted-foreground">{categoryCounts.all ?? 0}</span>
-                </TabsTrigger>
-                {visibleCategories.map((c) => (
-                  <TabsTrigger key={c.id} value={c.id} className="flex-none">
-                    {c.label} <span className="tabular-nums text-muted-foreground">{categoryCounts[c.id]}</span>
+                <TabsList
+                  ref={tabsListRef}
+                  variant="line"
+                  onScroll={updateTabsScrollState}
+                  className="flex h-auto w-full flex-nowrap items-center justify-start gap-1 overflow-x-auto border-b border-border p-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden group-data-horizontal/tabs:h-auto"
+                >
+                  <TabsTrigger
+                    ref={registerTab("all")}
+                    value="all"
+                    className="h-auto shrink-0 flex-none py-1.5 whitespace-nowrap group-data-horizontal/tabs:after:bottom-0"
+                  >
+                    All skills
+                    <span
+                      className={cn(
+                        "ml-1.5 rounded-full px-1.5 text-caption tabular-nums",
+                        category === "all"
+                          ? "bg-primary/10 text-primary"
+                          : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {categoryCounts.all ?? 0}
+                    </span>
                   </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+                  {visibleCategories.map((c) => (
+                    <TabsTrigger
+                      key={c.id}
+                      ref={registerTab(c.id)}
+                      value={c.id}
+                      className="h-auto shrink-0 flex-none py-1.5 whitespace-nowrap group-data-horizontal/tabs:after:bottom-0"
+                    >
+                      {c.label}
+                      <span
+                        className={cn(
+                          "ml-1.5 rounded-full px-1.5 text-caption tabular-nums",
+                          category === c.id
+                            ? "bg-primary/10 text-primary"
+                            : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {categoryCounts[c.id] ?? 0}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+              {canScrollTabsRight && (
+                <button
+                  type="button"
+                  aria-label="Scroll categories right"
+                  onClick={() => scrollCategoryTabs("right")}
+                  className="absolute right-0 z-10 flex h-full cursor-pointer items-center bg-gradient-to-l from-background via-background/95 to-transparent pl-3 pr-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <ChevronRight aria-hidden className="size-4" />
+                </button>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <FilterBar
