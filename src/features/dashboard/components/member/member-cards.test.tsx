@@ -87,6 +87,8 @@ describe("SkillsMatrixCard (live)", () => {
     const html = renderToStaticMarkup(<SkillsMatrixCard />);
     expect(html).toContain("My skills");
     expect(html).toContain("No skills rated yet");
+    expect(html).toContain("certified status");
+    expect(html).not.toMatch(/\bverified\b/i);
     expect(html).toContain('href="/skills"');
     expect(html).toContain("Rate skills");
     expect(html).not.toContain("Coming soon");

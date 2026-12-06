@@ -12,8 +12,8 @@ export function EvidenceCell({ record }: { record: Pick<RecordRow, "id" | "hasEv
         href={`/api/records/${record.id}/evidence`}
         target="_blank"
         rel="noopener noreferrer"
-        title="Proof file attached"
-        aria-label="View proof file attached"
+        title="Evidence file attached"
+        aria-label="View evidence file attached"
         className={LINK_CLASS}
       >
         <FileCheck aria-hidden className="size-3.5 shrink-0" />
@@ -38,9 +38,9 @@ export function EvidenceCell({ record }: { record: Pick<RecordRow, "id" | "hasEv
   }
   if (record.status === "done") {
     return (
-      <span className="inline-flex items-center gap-1 whitespace-nowrap text-caption text-muted-foreground" title="No proof yet">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap text-caption text-muted-foreground" title="No evidence yet">
         <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
-        <span>No proof yet</span>
+        <span>No evidence yet</span>
       </span>
     );
   }

@@ -64,19 +64,24 @@ export function ManagerDashboardView({
   const withoutCertificate = useMemo(() => getMembersWithoutCerts(filteredMembers, filteredRecords).length, [filteredMembers, filteredRecords]);
   const teamRows = useMemo(() => getTeamReadinessLeague(filteredMembers, filteredRecords), [filteredMembers, filteredRecords]);
   const teamsWithCounts = useMemo(
-    () => managedTeamNames.map((name) => ({ name, memberCount: members.filter((m) => m.teamName === name).length })),
-    [managedTeamNames, members],
+    () =>
+      managedTeamNames.map((name) => ({
+        name,
+        memberCount: membersError ? null : members.filter((m) => m.teamName === name).length,
+      })),
+    [managedTeamNames, members, membersError],
   );
+  const effectiveSubtitle = teamsError ? "Your teams could not be loaded." : subtitle;
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <PageHeader
         title="Dashboard"
-        description={`${greeting} · ${subtitle}`}
+        description={`${greeting} · ${effectiveSubtitle}`}
         actions={
           hasTeams ? (
             <div className="flex flex-wrap items-center gap-2">
-              <ExportLinks label="Download team data" />
+              <ExportLinks variant="menu" />
               <Link href="/records" className={buttonVariants()}>
                 View learning
               </Link>
@@ -151,7 +156,11 @@ export function ManagerDashboardView({
           )}
 
           <Section title="My team" description="Each person's valid certificates and what needs renewing. Select a name to see their certificates.">
-            {recordsError || membersError ? <SectionError title="My team" /> : <ManagerTeamTable rows={teamRows} showTeam={manyTeams && !selectedTeam} />}
+            {recordsError || membersError ? (
+              <SectionError title="My team" />
+            ) : (
+              <ManagerTeamTable rows={teamRows} showTeam={manyTeams && !selectedTeam} learningError={learningError} />
+            )}
           </Section>
         </>
       )}

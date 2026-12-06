@@ -10,7 +10,7 @@ import { Section, SectionError } from "@/features/dashboard/components/section";
 import { SummaryTile } from "@/features/dashboard/components/summary-tile";
 import { WaitingTile } from "@/features/dashboard/components/waiting-tile";
 import type { AdminDashboardData } from "@/features/dashboard/load";
-import { examDoneCerts, expiringCerts, roundedShare, validCerts } from "@/features/dashboard/metrics";
+import { examDoneCerts, expiringCerts, formatRate, ratePercent, validCerts } from "@/features/dashboard/metrics";
 import { buildExplorerTabs } from "@/features/dashboard/view-model";
 import { isProposal } from "@/features/data-quality/issues";
 import { formatNumber } from "@/lib/format";
@@ -100,7 +100,7 @@ function Tiles({ kpis }: { kpis: Extract<AdminDashboardData["kpis"], { ok: true 
       <SummaryTile
         label="Valid certificates"
         value={valid}
-        summary={examDone === 0 ? "No completed certificates yet" : `of ${formatNumber(examDone)} completed · ${roundedShare(valid, examDone)}%`}
+        summary={examDone === 0 ? "No completed certificates yet" : `of ${formatNumber(examDone)} completed · ${formatRate(ratePercent(valid, examDone))}`}
         footer={pluralize(kpis.totalMembers, "active member")}
       />
       <SummaryTile

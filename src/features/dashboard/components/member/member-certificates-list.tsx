@@ -229,7 +229,7 @@ export function MemberCertificatesList({
       {records.length === 0 ? (
         <EmptyState
           title="Nothing added yet"
-          description="Passed an exam or finished a course? Add the certificate with its proof."
+          description="Passed an exam or finished a course? Add the certificate with its evidence."
           action={
             <Button onClick={handleAdd}>
               <Plus className="size-4" aria-hidden="true" />

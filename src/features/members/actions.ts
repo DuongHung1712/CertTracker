@@ -33,7 +33,7 @@ export async function createMember(input: MemberInput): Promise<Result<null>> {
     ...careerColumns(parsed.data),
   });
   if (error) return err(mapPostgresError(error, { duplicate: `The email "${parsed.data.email}" is already in use.` }));
-  revalidatePath("/members");
+  for (const path of ["/members", "/data-quality", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }
 
@@ -57,7 +57,7 @@ export async function updateMember(input: MemberInput & { id: string }): Promise
   if (error) return err(mapPostgresError(error, { duplicate: `The email "${email}" is already in use.` }));
   const guard = assertAffected(rows);
   if (guard) return guard;
-  revalidatePath("/members");
+  for (const path of ["/members", "/data-quality", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }
 
@@ -95,7 +95,7 @@ export async function deleteMember(input: { id: string }): Promise<Result<null>>
   }
   const guard = assertAffected(data);
   if (guard) return guard;
-  revalidatePath("/members");
+  for (const path of ["/members", "/data-quality", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }
 
@@ -115,7 +115,6 @@ export async function setMemberAccess(input: MemberAccessInput): Promise<Result<
   if (error) return err(mapPostgresError(error));
   const guard = assertAffected(data);
   if (guard) return guard;
-  revalidatePath("/members");
-  revalidatePath("/org");
+  for (const path of ["/members", "/org", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }

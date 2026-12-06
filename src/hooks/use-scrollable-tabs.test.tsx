@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { useScrollableTabs } from "./use-scrollable-tabs";
+import { useScrollableTabs } from "@/hooks/use-scrollable-tabs";
 
 function Harness({ count }: { count: number }) {
   const { tabsListRef, canScrollRight } = useScrollableTabs({ activeValue: "a" });

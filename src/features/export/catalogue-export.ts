@@ -19,13 +19,11 @@ export const CERTIFICATE_HEADERS = [
   "Validity (months)",
   "Link",
   "Granting course",
-  "Prepared by",
 ];
 
 export const COURSE_HEADERS = [
   "Name",
   "Provider",
-  "Prepares for",
   "Grants",
   "Cost",
   "Currency",
@@ -35,8 +33,8 @@ export const COURSE_HEADERS = [
   "Link",
 ];
 
-/** One row per certificate; only exams carry a validity, and "Prepared by" lists the courses that prepare for it. */
-export function certificateExportRows(certificates: CertificateRow[], courses: CourseRow[]): Cell[][] {
+/** One row per certificate; only exams carry a validity. */
+export function certificateExportRows(certificates: CertificateRow[]): Cell[][] {
   return certificates.map((c) => [
     c.name,
     KIND_LABEL[c.kind],
@@ -46,7 +44,6 @@ export function certificateExportRows(certificates: CertificateRow[], courses: C
     c.kind === "exam" ? c.validityMonths : null,
     c.url,
     c.courseName,
-    courses.filter((course) => course.preparesForId === c.id).map((course) => course.name).join("; ") || null,
   ]);
 }
 
@@ -54,7 +51,6 @@ export function courseExportRows(courses: CourseRow[]): Cell[][] {
   return courses.map((c) => [
     c.name,
     c.providerName,
-    c.preparesForName,
     c.grantsCertificateName,
     c.cost,
     c.costCurrency,
@@ -66,8 +62,8 @@ export function courseExportRows(courses: CourseRow[]): Cell[][] {
 }
 
 /** CSV holds the Certificates list only: one file cannot honestly carry two different column sets. */
-export function catalogueToCsv(certificates: CertificateRow[], courses: CourseRow[]): string {
-  return toCsv(CERTIFICATE_HEADERS, certificateExportRows(certificates, courses));
+export function catalogueToCsv(certificates: CertificateRow[]): string {
+  return toCsv(CERTIFICATE_HEADERS, certificateExportRows(certificates));
 }
 
 export function catalogueToXlsx(certificates: CertificateRow[], courses: CourseRow[]): Uint8Array<ArrayBuffer> {
@@ -77,7 +73,7 @@ export function catalogueToXlsx(certificates: CertificateRow[], courses: CourseR
     ws["!cols"] = headers.map((h) => ({ wch: h === "Name" ? 32 : 18 }));
     return ws;
   };
-  XLSX.utils.book_append_sheet(book, sheet(CERTIFICATE_HEADERS, certificateExportRows(certificates, courses)), "Certificates");
+  XLSX.utils.book_append_sheet(book, sheet(CERTIFICATE_HEADERS, certificateExportRows(certificates)), "Certificates");
   XLSX.utils.book_append_sheet(book, sheet(COURSE_HEADERS, courseExportRows(courses)), "Courses");
   return new Uint8Array(XLSX.write(book, { type: "array", bookType: "xlsx" }) as ArrayBuffer);
 }

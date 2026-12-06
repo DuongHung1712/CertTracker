@@ -25,7 +25,7 @@ describe("saveAiReaderSettings", () => {
   it("saves through set_ai_feature for the certificate reader and refreshes the pages that use it", async () => {
     expect(await saveAiReaderSettings({ enabled: true, dailyLimit: "20" })).toEqual({ ok: true, data: null });
     expect(rpc).toHaveBeenCalledWith("set_ai_feature", { p_feature: "certificate-reader", p_enabled: true, p_daily_limit: 20 });
-    expect(revalidatePath.mock.calls.map(([path]) => path).sort()).toEqual(["/me", "/records", "/settings"]);
+    expect(revalidatePath.mock.calls.map(([path]) => path).sort()).toEqual(["/dashboard", "/me", "/records", "/settings"]);
   });
 
   it("answers a permission error with a plain message", async () => {

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCertificate, deleteCertificate, updateCertificate } from "@/features/certificates/actions";
 import { deleteCourse } from "@/features/courses/actions";
@@ -47,12 +48,19 @@ const fkViolation = { code: "23503", message: "violates foreign key" };
 beforeEach(() => {
   for (const key of Object.keys(replies)) delete replies[key];
   updateValues.mockClear();
+  vi.mocked(revalidatePath).mockClear();
 });
 
 describe("deleteCertificate", () => {
   it("explains that records block the delete", async () => {
     replies.certificates = [{ data: null, error: fkViolation }];
     expect(await deleteCertificate({ id: ID })).toEqual({ ok: false, error: "Members already hold this. Delete their entries first." });
+  });
+
+  it("revalidates /courses, /data-quality, and /dashboard on success", async () => {
+    replies.certificates = [{ data: [{ id: ID }], error: null }];
+    expect(await deleteCertificate({ id: ID })).toEqual({ ok: true, data: null });
+    expect(vi.mocked(revalidatePath).mock.calls.map(([p]) => p)).toEqual(["/courses", "/data-quality", "/dashboard"]);
   });
 });
 
@@ -109,6 +117,7 @@ describe("updateCertificate kind change (spec Q6)", () => {
     replies.certificates = [{ data: [{ id: ID }], error: null }];
     expect(await updateCertificate(exam)).toEqual({ ok: true, data: null });
     expect(updateValues).toHaveBeenCalledWith("certificates", expect.objectContaining({ kind: "exam", course_id: null }));
+    expect(vi.mocked(revalidatePath).mock.calls.map(([p]) => p)).toEqual(["/courses", "/records", "/data-quality", "/dashboard"]);
   });
 });
 

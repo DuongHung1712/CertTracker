@@ -213,6 +213,8 @@ describe("calculateMemberKpis", () => {
     expect(calculateMemberKpis([])).toEqual({
       total: 0,
       waitingCount: 0,
+      returnedCount: 0,
+      needsActionCount: 0,
       examCount: 0,
       examDoneCount: 0,
       completionCount: 0,
@@ -227,6 +229,20 @@ describe("calculateMemberKpis", () => {
       nextPlanned: null,
       activeInProgress: null,
     });
+  });
+
+  it("includes done+returned records in needsActionCount and needs-action view without double-counting (decision #66)", () => {
+    const returnedOnly = doneRecord(120, { id: "ret-1", approval: "returned", approvalNote: "Missing scan" });
+    expect(calculateMemberKpis([returnedOnly])).toMatchObject({ returnedCount: 1, needsActionCount: 1, expiredCount: 0, expiringCount: 0 });
+    expect(inMemberView(returnedOnly, "needs-action")).toBe(true);
+
+    const returnedPastExpiry = doneRecord(-10, { id: "ret-exp", approval: "returned", approvalNote: "Wrong date" });
+    expect(calculateMemberKpis([returnedPastExpiry])).toMatchObject({ returnedCount: 1, needsActionCount: 1, expiredCount: 0 });
+    expect(inMemberView(returnedPastExpiry, "needs-action")).toBe(true);
+
+    const inProgressReturned = makeRecord({ id: "ip-ret", status: "in_progress", approval: "returned", ...notDated });
+    expect(calculateMemberKpis([inProgressReturned])).toMatchObject({ returnedCount: 0, needsActionCount: 0 });
+    expect(inMemberView(inProgressReturned, "needs-action")).toBe(false);
   });
 });
 
@@ -321,16 +337,16 @@ describe("member metrics: only Approved items count, lists keep every item", () 
     doneRecord(20, { id: "r-expiring", approval: "returned", approvalNote: "Wrong date" }),
     makeRecord({ id: "w-completion", certificateKind: "completion", expiryStatus: "No Expiry", daysToExpiry: null, approval: "waiting" }),
   ];
-  it("counts nothing from Waiting or Returned items and reports the waiting ones", () => {
+  it("counts nothing from Waiting or Returned items in valid/expired/expiring and reports waiting & returned", () => {
     expect(calculateMemberKpis(records)).toMatchObject({
-      validCount: 1, expiredCount: 0, expiringCount: 0, examDoneCount: 1, completionDoneCount: 0, waitingCount: 2, total: 4,
+      validCount: 1, expiredCount: 0, expiringCount: 0, examDoneCount: 1, completionDoneCount: 0, waitingCount: 2, returnedCount: 1, needsActionCount: 1, total: 4,
     });
   });
-  it("the Valid view stays consistent with the Valid number; needs-action ignores them", () => {
+  it("the Valid view stays consistent with the Valid number; needs-action includes Returned and ignores Waiting", () => {
     expect(records.filter((r) => inMemberView(r, "held")).map((r) => r.id)).toEqual(["ok"]);
     // The waiting view is what the Held summary's "waiting for approval" link opens.
     expect(records.filter((r) => inMemberView(r, "waiting")).map((r) => r.id)).toEqual(["w-expired", "w-completion"]);
-    expect(records.some((r) => inMemberView(r, "needs-action"))).toBe(false);
+    expect(records.filter((r) => inMemberView(r, "needs-action")).map((r) => r.id)).toEqual(["r-expiring"]);
   });
   it("no attention record and the valid/expiring tabs skip them; the All tab keeps them", () => {
     expect(getAttentionRecord(records)).toBeNull();

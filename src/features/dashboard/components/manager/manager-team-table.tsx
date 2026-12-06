@@ -11,7 +11,15 @@ function Status({ row }: { row: MemberReadinessRow }) {
 }
 
 /** The people the manager looks after: how many valid certificates, what they are studying, and whether anything needs renewing. */
-export function ManagerTeamTable({ rows, showTeam }: { rows: MemberReadinessRow[]; showTeam: boolean }) {
+export function ManagerTeamTable({
+  rows,
+  showTeam,
+  learningError,
+}: {
+  rows: MemberReadinessRow[];
+  showTeam: boolean;
+  learningError?: string;
+}) {
   if (rows.length === 0) {
     return <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-body text-muted-foreground">No members in this team yet.</p>;
   }
@@ -38,7 +46,16 @@ export function ManagerTeamTable({ rows, showTeam }: { rows: MemberReadinessRow[
               </TableCell>
               {showTeam && <TableCell className="text-muted-foreground">{row.teamName ?? "No team"}</TableCell>}
               <TableCell className="text-right tabular-nums">{formatNumber(row.validCount)}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatNumber(row.inProgressCount)}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {learningError ? (
+                  <span className="inline-flex flex-col items-end">
+                    <span>—</span>
+                    <span className="text-caption text-muted-foreground">Could not load</span>
+                  </span>
+                ) : (
+                  formatNumber(row.inProgressCount)
+                )}
+              </TableCell>
               <TableCell className="text-right tabular-nums">{formatNumber(row.expiredCount)}</TableCell>
               <TableCell>
                 <Status row={row} />

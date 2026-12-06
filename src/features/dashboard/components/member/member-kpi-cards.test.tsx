@@ -61,6 +61,16 @@ describe("MemberKpiCards tiles", () => {
     expect(render([doneRecord(300)])).toContain("No renewals due in 60 days");
   });
 
+  it("Needs action includes returned items and mentions them in the summary (decision #66)", () => {
+    const html = render([
+      doneRecord(120, { id: "ret", approval: "returned", approvalNote: "Missing scan" }),
+      doneRecord(20, { id: "exp1" }),
+      doneRecord(40, { id: "exp2" }),
+    ]);
+    expect(tileValue(html, "Needs action")).toBe("3");
+    expect(html).toContain("1 returned · 2 expiring");
+  });
+
   it("In progress names the item furthest along with its percentage", () => {
     const html = render([
       makeRecord({ id: "a", status: "in_progress", progress: 25, certificateName: "Slow", expiryStatus: "N/A", daysToExpiry: null }),

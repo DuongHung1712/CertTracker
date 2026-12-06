@@ -33,10 +33,6 @@ export default async function CataloguePage({
   const courses = coursesResult.ok ? coursesResult.data : [];
   const certificates = certificatesResult.ok ? certificatesResult.data : [];
 
-  const preparedBy: Record<string, string[]> = {};
-  for (const course of courses) {
-    if (course.preparesForId) (preparedBy[course.preparesForId] ??= []).push(course.name);
-  }
   const coursesNotGrantingYet = courses
     .filter((c) => c.grantsCertificateName === null)
     .map((c) => ({ id: c.id, name: c.name }));
@@ -45,12 +41,12 @@ export default async function CataloguePage({
     <div className="flex min-w-0 flex-col gap-8">
       <PageHeader
         title="Catalogue"
-        description="Certificates members can hold and the courses that prepare for or grant them."
+        description="Certificates members can hold and courses available to study."
         actions={
           isAdmin ? (
             <div className="flex flex-col gap-1 sm:items-end">
               <div className="flex flex-wrap gap-2">
-                <ExportLinks endpoint="/api/export/catalogue" />
+                <ExportLinks endpoint="/api/export/catalogue" variant="menu" />
               </div>
               <p className="text-caption text-muted-foreground">CSV has certificates only. Excel also has a Courses sheet.</p>
             </div>
@@ -70,7 +66,6 @@ export default async function CataloguePage({
               providers={providers}
               courses={coursesNotGrantingYet}
               hasCourses={courses.length > 0}
-              preparedBy={preparedBy}
               canManage={isAdmin}
             />
           ) : (

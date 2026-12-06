@@ -24,6 +24,10 @@ export type MemberKpis = {
   /** Finished course completions: credentials that never expire. */
   completionDoneCount: number;
   validCount: number;
+  /** Completed items returned for changes: included in Needs action (decision #66). */
+  returnedCount: number;
+  /** Distinct records needing member action (expired, expiring, or returned). */
+  needsActionCount: number;
   /** Completed items not approved yet: in no count, still listed. */
   waitingCount: number;
   expiringCount: number;
@@ -112,7 +116,8 @@ const isInProgress = (r: RecordRow): boolean => r.status === "in_progress";
 const isNotStarted = (r: RecordRow): boolean => r.status === "not_started";
 /** A valid exam certificate or a finished course completion (completions never expire). */
 const isHeld = (r: RecordRow): boolean => isValid(r) || (isCompletion(r) && isDone(r));
-const isNeedsAction = (r: RecordRow): boolean => isExpired(r) || isExpiring(r);
+const isReturned = (r: RecordRow): boolean => r.status === "done" && r.approval === "returned";
+const isNeedsAction = (r: RecordRow): boolean => isExpired(r) || isExpiring(r) || isReturned(r);
 
 /** The four dashboard tiles (and the waiting part of Held); each one opens /me already narrowed to its items. */
 export const MEMBER_VIEWS = ["held", "needs-action", "in-progress", "up-next", "waiting"] as const;
@@ -198,6 +203,8 @@ export function calculateMemberKpis(records: RecordRow[]): MemberKpis {
 
   const expiredCount = records.filter(isExpired).length;
   const expiringCount = expiringRows.length;
+  const returnedCount = records.filter(isReturned).length;
+  const needsActionCount = records.filter(isNeedsAction).length;
 
   return {
     total: records.length,
@@ -206,6 +213,8 @@ export function calculateMemberKpis(records: RecordRow[]): MemberKpis {
     completionCount: records.filter(isCompletion).length,
     completionDoneCount: records.filter((r) => isCompletion(r) && isDone(r)).length,
     validCount: validRows.length,
+    returnedCount,
+    needsActionCount,
     waitingCount: records.filter((r) => r.status === "done" && r.approval === "waiting").length,
     expiringCount,
     leastDaysRecord: expiringRows.sort((a, b) => a.daysToExpiry - b.daysToExpiry)[0] ?? null,

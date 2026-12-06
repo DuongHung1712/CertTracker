@@ -55,14 +55,14 @@ function SkillProofCell({
           type="button"
           variant="ghost"
           size="sm"
-          aria-label={`Add proof for ${skill.name}`}
+          aria-label={`Add evidence for ${skill.name}`}
           onClick={() => onAssess(skill)}
           className={cn(
             "h-7 px-2 text-caption",
             shouldEmphasizeAddProof(skill) ? "text-primary hover:text-primary" : "text-muted-foreground",
           )}
         >
-          + Add proof
+          + Add evidence
         </Button>
       );
     }
@@ -74,7 +74,7 @@ function SkillProofCell({
       <button
         type="button"
         onClick={() => onViewDetails(skill)}
-        aria-label={`View proof for ${skill.name}: ${primaryText}`}
+        aria-label={`View evidence for ${skill.name}: ${primaryText}`}
         title={primaryText}
         className="inline-flex min-h-6 min-w-6 flex-1 items-center gap-1.5 rounded-xs py-0.5 text-left text-foreground/90 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
@@ -102,8 +102,8 @@ function SkillProofCell({
           href={directHref}
           target="_blank"
           rel="noreferrer"
-          aria-label={`Open external proof for ${skill.name}`}
-          title="Open proof in new tab"
+          aria-label={`Open external evidence for ${skill.name}`}
+          title="Open evidence in new tab"
           className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           <ExternalLink className="size-3.5" aria-hidden />
@@ -139,7 +139,7 @@ export function SkillTable({
               </TableHead>
               <TableHead>Exp.</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Proof</TableHead>
+              <TableHead>Evidence</TableHead>
               <TableHead className="text-right">
                 <span className="sr-only">Actions</span>
               </TableHead>

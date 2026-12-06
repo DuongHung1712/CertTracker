@@ -188,7 +188,7 @@ select is(pg_temp.appr('d0000000-0000-0000-0000-000000000002'), 'waiting', 'A-5:
 
 update public.training_records set approval = 'approved' where id = 'd0000000-0000-0000-0000-000000000002';
 select pg_temp.login_as('a0000000-0000-0000-0000-00000000000c');
-update public.training_records set evidence_path = 'a/proof.pdf' where id = 'd0000000-0000-0000-0000-000000000002';
+update public.training_records set evidence_path = 'aaaaaaaa-0000-0000-0000-000000000001/d0000000-0000-0000-0000-000000000002/1700000000.pdf' where id = 'd0000000-0000-0000-0000-000000000002';
 select pg_temp.logout();
 select is(pg_temp.appr('d0000000-0000-0000-0000-000000000002'), 'waiting', 'A-5: proof edit resets Approved');
 

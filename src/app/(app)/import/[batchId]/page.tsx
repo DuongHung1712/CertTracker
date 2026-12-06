@@ -1,5 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import { PageHeader } from "@/components/app-shell/page-header";
 import { getCurrentUser } from "@/features/auth/queries";
+import { SectionError } from "@/features/dashboard/components/section";
+import { settle } from "@/features/dashboard/settle";
 import { BatchPreview } from "@/features/import/components/batch-preview";
 import { getImportBatch, listImportRows, loadExistingNames } from "@/features/import/queries";
 import { batchIdSchema } from "@/features/import/schema";
@@ -13,13 +16,31 @@ export default async function ImportBatchPage({ params }: { params: Promise<{ ba
   // The queries do not validate ids and throw on a non-uuid, so reject it here.
   const parsed = batchIdSchema.safeParse({ batchId });
   if (!parsed.success) notFound();
-  const batch = await getImportBatch(parsed.data.batchId);
+  const batchResult = await settle(getImportBatch(parsed.data.batchId));
+  if (!batchResult.ok) {
+    return (
+      <div className="flex min-w-0 flex-col gap-6">
+        <PageHeader title="Import batch" description="Review imported rows before committing." />
+        <SectionError title="Import batch" />
+      </div>
+    );
+  }
+  const batch = batchResult.data;
   if (!batch) notFound();
-  const [rows, existingNames] = await Promise.all([
-    listImportRows(batch.id),
+  const [rowsResult, existingNamesResult] = await Promise.all([
+    settle(listImportRows(batch.id)),
     // Only a batch still waiting for its go-ahead is checked for near-duplicates.
-    batch.status === "parsed" ? loadExistingNames() : undefined,
+    batch.status === "parsed" ? settle(loadExistingNames()) : Promise.resolve({ ok: true as const, data: undefined }),
   ]);
 
-  return <BatchPreview batch={batch} rows={rows} existingNames={existingNames} />;
+  if (!rowsResult.ok || !existingNamesResult.ok) {
+    return (
+      <div className="flex min-w-0 flex-col gap-6">
+        <PageHeader title={batch.fileName} description="Review imported rows before committing." />
+        <SectionError title="Rows" />
+      </div>
+    );
+  }
+
+  return <BatchPreview batch={batch} rows={rowsResult.data} existingNames={existingNamesResult.data} />;
 }

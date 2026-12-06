@@ -32,7 +32,7 @@ import { SkillReviewDialog, type SkillReviewTarget } from "./skill-review-dialog
 import { SKILL_STATUS_LABEL } from "./skill-status";
 import { SkillsHeader } from "./skills-header";
 import { SkillTable } from "./skill-table";
-import { useScrollableTabs } from "./use-scrollable-tabs";
+import { useScrollableTabs } from "@/hooks/use-scrollable-tabs";
 import { ProductTour } from "@/features/tour/components/product-tour";
 import { mySkillsTourSteps } from "@/features/tour/steps";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -112,6 +112,11 @@ export function SkillsView({
 
   const [category, setCategory] = React.useState<"all" | SkillCategory>("all");
   const [status, setStatus] = React.useState<SkillVerificationFilter>(initialStatus);
+  const [prevInitialStatus, setPrevInitialStatus] = React.useState(initialStatus);
+  if (initialStatus !== prevInitialStatus) {
+    setPrevInitialStatus(initialStatus);
+    setStatus(initialStatus);
+  }
   const [query, setQuery] = React.useState("");
   const [sortBy, setSortBy] = React.useState<SkillSortOption>("level-desc");
   const [viewMode, setViewMode] = React.useState<"grid" | "table">("table");
@@ -464,7 +469,7 @@ export function SkillsView({
               title="No skills rated yet"
               description={
                 workspace.canEdit
-                  ? "Rate the skills you use to build your profile and link certificates for verified status."
+                  ? "Rate the skills you use to build your profile and link certificates for certified status."
                   : `${workspace.targetMember.fullName} has not rated any skills yet.`
               }
               action={
@@ -667,8 +672,8 @@ export function SkillsView({
               pendingQuickRate?.skill.verification === "pending_review"
                 ? "Changing this level will cancel your pending Level 5 review and revert the skill to self-rated."
                 : pendingQuickRate?.level === 5
-                  ? "Changing this verified skill to Level 5 will submit it for manager review."
-                  : "Changing this level will revert your verified status to self-rated."
+                  ? "Changing this certified skill to Level 5 will submit it for manager review."
+                  : "Changing this level will revert your certified status to self-rated."
             }
             confirmLabel="Change level"
             cancelLabel="Keep current level"

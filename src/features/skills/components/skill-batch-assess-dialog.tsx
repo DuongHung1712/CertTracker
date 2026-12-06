@@ -8,7 +8,7 @@ import { SKILL_CATEGORIES } from "../schema";
 import type { Skill, SkillCategory, SkillLevel, VerificationStatus } from "../types";
 import { SkillLegendPopover } from "./skill-legend-popover";
 import { SkillQuickRate } from "./skill-quick-rate";
-import { useScrollableTabs } from "./use-scrollable-tabs";
+import { useScrollableTabs } from "@/hooks/use-scrollable-tabs";
 import { SkillStatus } from "./skill-status";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DiscardChangesDialog } from "@/components/discard-changes-dialog";
