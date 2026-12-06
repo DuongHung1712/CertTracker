@@ -6,15 +6,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 
 export default function AppError({
   error,
-  reset,
   retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
-  retry?: () => void;
+  retry: () => void;
 }) {
-  const handleRetry = retry ?? reset;
-
   return (
     <div className="flex min-h-[50vh] flex-1 items-center justify-center">
       <div className="w-full max-w-md rounded-xl border border-border bg-card shadow-xs">
@@ -27,7 +23,7 @@ export default function AppError({
           }
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button type="button" onClick={() => handleRetry()}>
+              <Button type="button" onClick={() => retry()}>
                 Try again
               </Button>
               <Link href="/dashboard" className={buttonVariants({ variant: "outline" })}>

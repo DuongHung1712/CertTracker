@@ -165,10 +165,7 @@ export async function proposeCertificate(input: ProposeCertificateInput): Promis
   }
   if (!inserted) return err("Could not propose certificate");
 
-  revalidatePath("/me");
-  revalidatePath("/dashboard");
-  revalidatePath("/courses");
-  revalidatePath("/records");
+  revalidateProposalViews();
 
   const choice: CertificateChoice = {
     id: inserted.id,
