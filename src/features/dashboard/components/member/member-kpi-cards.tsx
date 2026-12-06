@@ -118,16 +118,24 @@ function Footer({ children, strong }: { children: ReactNode; strong?: boolean })
 
 export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; learningError?: string }) {
   const held = kpis.validCount + kpis.completionDoneCount;
-  const needsAction = kpis.expiredCount + kpis.expiringCount;
+  const needsAction = kpis.needsActionCount;
   const hasExpired = kpis.expiredCount > 0;
   const hasExpiring = kpis.expiringCount > 0;
+  const hasReturned = kpis.returnedCount > 0;
   const progress = kpis.activeInProgress?.progress ?? 0;
 
-  const needsSummary = hasExpired
-    ? [pluralize(kpis.expiredCount, "expired exam"), hasExpiring ? `${kpis.expiringCount} expiring` : null].filter(Boolean).join(" · ")
-    : hasExpiring
-      ? `Next: ${kpis.leastDaysRecord?.certificateName ?? "an exam certificate"}`
-      : "No renewals due in 60 days";
+  const needsSummary =
+    hasExpired || hasReturned
+      ? [
+          hasExpired ? pluralize(kpis.expiredCount, "expired exam") : null,
+          hasReturned ? `${kpis.returnedCount} returned` : null,
+          hasExpiring ? `${kpis.expiringCount} expiring` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : hasExpiring
+        ? `Next: ${kpis.leastDaysRecord?.certificateName ?? "an exam certificate"}`
+        : "No renewals due in 60 days";
 
   return (
     <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -165,9 +173,9 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
       <Tile
         label="Needs action"
         view="needs-action"
-        tone={hasExpired ? "danger" : hasExpiring ? "warning" : "neutral"}
+        tone={hasExpired ? "danger" : hasReturned || hasExpiring ? "warning" : "neutral"}
         icon={
-          hasExpired ? (
+          hasExpired || hasReturned ? (
             <AlertCircle className="size-3.5" aria-hidden="true" />
           ) : hasExpiring ? (
             <Clock className="size-3.5" aria-hidden="true" />
@@ -180,6 +188,8 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
       >
         {hasExpired ? (
           <Footer strong>Renew first</Footer>
+        ) : hasReturned ? (
+          <Footer strong>Fix and resubmit</Footer>
         ) : hasExpiring && kpis.leastDaysRecord ? (
           <Footer strong>{daysLeftLabel(kpis.leastDaysRecord.daysToExpiry)}</Footer>
         ) : (

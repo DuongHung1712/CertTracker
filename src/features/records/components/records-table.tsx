@@ -43,7 +43,7 @@ const APPROVAL_FILTER_LABEL: Record<ApprovalState, string> = {
 };
 
 const ALL = "all";
-const ADD_HINT = "Passed an exam or finished a course? Add the certificate with its proof.";
+const ADD_HINT = "Passed an exam or finished a course? Add the certificate with its evidence.";
 /** Team filter value for rows without a team (`teamId === null`). */
 const NO_TEAM = "__no_team__";
 
@@ -305,10 +305,10 @@ export function RecordsTable({
                 <span className="truncate text-caption text-muted-foreground" title={subtitle}>
                   {subtitle}
                 </span>
-                {/* A waiting row on /me already reads "Waiting for approval"; elsewhere (team view, approved rows) the
+                {/* A waiting row already shows ApprovalBadge "Waiting for approval"; on approved or returned rows, the
                     pending proposal is the only sign the certificate is not in the catalogue yet. */}
                 {(row.original.certificateCatalogueStatus === "rejected" ||
-                  (row.original.certificateCatalogueStatus === "pending" && (isTeam || row.original.approval !== "waiting"))) && (
+                  (row.original.certificateCatalogueStatus === "pending" && row.original.approval !== "waiting")) && (
                   <CatalogueStatusBadge status={row.original.certificateCatalogueStatus} />
                 )}
               </span>
@@ -320,12 +320,32 @@ export function RecordsTable({
       {
         accessorKey: "approval",
         header: "Status",
-        cell: ({ row }) => (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            {/* A certificate is a result (decision #72): only its approval changes. Expiry has its own column. */}
-            <ApprovalBadge approval={row.original.approval} />
-          </span>
-        ),
+        cell: ({ row }) => {
+          const returnNote = row.original.approval === "returned" ? row.original.approvalNote?.trim() : "";
+          return (
+            <div className="flex flex-col items-start gap-0.5">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                {/* A certificate is a result (decision #72): only its approval changes. Expiry has its own column. */}
+                <ApprovalBadge approval={row.original.approval} />
+              </span>
+              {returnNote && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        tabIndex={0}
+                        className="block max-w-44 truncate text-caption text-muted-foreground"
+                      />
+                    }
+                  >
+                    {returnNote}
+                  </TooltipTrigger>
+                  <TooltipContent>{returnNote}</TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          );
+        },
       },
       {
         id: "expiry",
@@ -403,7 +423,7 @@ export function RecordsTable({
                   <DropdownMenuItem onClick={() => void approve(record)}>
                     Approve{" "}
                     {!record.hasEvidence && !record.certificateUrl && (
-                      <span className="ml-auto text-caption text-muted-foreground">No proof</span>
+                      <span className="ml-auto text-caption text-muted-foreground">No evidence</span>
                     )}
                   </DropdownMenuItem>
                 )}

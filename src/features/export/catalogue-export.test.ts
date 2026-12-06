@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CertificateRow } from "@/features/certificates/queries";
 import * as XLSX from "xlsx";
-import { catalogueToCsv, catalogueToXlsx, certificateExportRows, courseExportRows } from "@/features/export/catalogue-export";
+import {
+  CERTIFICATE_HEADERS,
+  COURSE_HEADERS,
+  catalogueToCsv,
+  catalogueToXlsx,
+  certificateExportRows,
+  courseExportRows,
+} from "@/features/export/catalogue-export";
 
 const exam: CertificateRow = {
   id: "e1", name: "AWS SAA", kind: "exam", certTypeId: "t", certTypeName: "Cloud", providerId: "p", providerName: "AWS",
@@ -15,10 +22,9 @@ const course = (over: Partial<Parameters<typeof courseExportRows>[0][number]>) =
 });
 
 describe("certificateExportRows", () => {
-  it("labels kinds, keeps validity for exams only and joins the preparing courses", () => {
-    const courses = [course({ id: "a", name: "Prep A", preparesForId: "e1" }), course({ id: "b", name: "Prep B", preparesForId: "e1" })];
-    const [examRow, completionRow] = certificateExportRows([exam, completion], courses);
-    expect(examRow).toEqual(["AWS SAA", "Exam certificate", "Cloud", "AWS", "Associate", 36, "https://x.test", null, "Prep A; Prep B"]);
+  it("labels kinds, keeps validity for exams only and preserves Granting course without Prepared by", () => {
+    const [examRow, completionRow] = certificateExportRows([exam, completion]);
+    expect(examRow).toEqual(["AWS SAA", "Exam certificate", "Cloud", "AWS", "Associate", 36, "https://x.test", null]);
     expect(completionRow[1]).toBe("Course certificate");
     expect(completionRow[5]).toBeNull();
     expect(completionRow[7]).toBe("Intro");
@@ -26,17 +32,21 @@ describe("certificateExportRows", () => {
 });
 
 describe("courseExportRows", () => {
-  it("drops refund conditions of a non-refundable course", () => {
-    const [row] = courseExportRows([course({ refundable: false, refundConditions: "stale", cost: 10, costCurrency: "USD" })]);
-    expect(row[7]).toBe("No");
-    expect(row[8]).toBeNull();
+  it("omits Prepares for and drops refund conditions of a non-refundable course", () => {
+    expect(COURSE_HEADERS).not.toContain("Prepares for");
+    const [row] = courseExportRows([course({ preparesForId: "e1", preparesForName: "AWS SAA", refundable: false, refundConditions: "stale", cost: 10, costCurrency: "USD" })]);
+    expect(row).toEqual(["Intro", "AWS", null, 10, "USD", null, "No", null, null]);
   });
 });
 
 describe("catalogueToCsv", () => {
-  it("starts with a BOM and English sentence-case headers", () => {
-    const csv = catalogueToCsv([exam], []);
-    expect(csv.startsWith("﻿Name,Kind,Certificate type,Provider,Level,Validity (months),Link,Granting course,Prepared by")).toBe(true);
+  it("starts with a BOM and English sentence-case headers without Prepared by or Prepares for (H4)", () => {
+    expect(CERTIFICATE_HEADERS).not.toContain("Prepared by");
+    expect(CERTIFICATE_HEADERS).toContain("Granting course");
+    const csv = catalogueToCsv([exam]);
+    expect(csv.startsWith("\uFEFFName,Kind,Certificate type,Provider,Level,Validity (months),Link,Granting course\r\n")).toBe(true);
+    expect(csv).not.toContain("Prepared by");
+    expect(csv).not.toContain("Prepares for");
   });
 });
 
@@ -44,7 +54,7 @@ describe("formula injection", () => {
   const evil = { ...exam, name: "=1+1" };
 
   it("neutralises a formula-like name in CSV", () => {
-    expect(catalogueToCsv([evil], [])).toContain("\r\n'=1+1,");
+    expect(catalogueToCsv([evil])).toContain("\r\n'=1+1,");
   });
 
   it("stores it as a plain string cell in xlsx, not a formula", () => {

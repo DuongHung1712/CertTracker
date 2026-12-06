@@ -104,7 +104,7 @@ export function SkillDetailDialog({
         </div>
 
         <section className="flex flex-col gap-2 text-caption">
-          <h3 className="text-label uppercase text-muted-foreground">Proof</h3>
+          <h3 className="text-label uppercase text-muted-foreground">Evidence</h3>
           {proof ? (
             <div className="flex flex-col gap-2">
               <div className="flex items-start justify-between gap-3">

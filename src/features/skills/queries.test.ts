@@ -228,7 +228,7 @@ describe("loadSkillsWorkspace", () => {
     expect(result.benchmark.roleName).toBe("Senior Software Engineer");
     expect(result.benchmark.teamName).toBe("Team Cloud");
     expect(result.benchmark.experienceLevel).toBe("4.5 years of experience");
-    expect(result.benchmark.description).toBe("Rate each skill from 0 to 5 and attach proof.");
+    expect(result.benchmark.description).toBe("Rate each skill from 0 to 5 and attach evidence.");
     expect(result.canEdit).toBe(true);
     expect(result.canReview).toBe(false);
     expect(result.isOwnProfile).toBe(true);
@@ -247,7 +247,7 @@ describe("loadSkillsWorkspace", () => {
     expect(result.status).toBe("ok");
     if (result.status !== "ok") return;
     expect(result.benchmark.roleName).toBeNull();
-    expect(result.benchmark.description).toBe("Rate each skill from 0 to 5 and attach proof.");
+    expect(result.benchmark.description).toBe("Rate each skill from 0 to 5 and attach evidence.");
   });
 
   it("derives certifiedProof only from approved non-renewed non-expired training records joined with skill_certificate_links", async () => {
@@ -537,6 +537,137 @@ describe("loadSkillsWorkspace", () => {
       reviewedByName: "Manager Tran",
       reviewedAt: "2026-11-16T09:00:00Z",
     });
+  });
+
+  it("allows a linked admin to self-review Level 5 skills and includes their own pending review (H1)", async () => {
+    const ADMIN_MEMBER_ID = "5eed0000-0000-0000-0000-00000000b0aa";
+    state.memberRow = {
+      id: ADMIN_MEMBER_ID,
+      code: "M010",
+      full_name: "Admin Nguyen",
+      teams: { name: "Team Cloud" },
+    };
+    state.memberSkills = [
+      {
+        id: "ms-admin-l5",
+        member_id: ADMIN_MEMBER_ID,
+        skill_id: SKILL_CLOUD_ID,
+        current_level: 5,
+        years_of_experience: 7,
+        verification_status: "pending_review",
+        evidence_note: "DC Lead architecture ownership",
+        last_evaluated_at: "2026-12-01",
+        reviewed_by: null,
+        reviewed_at: null,
+        review_note: null,
+        reviewer: null,
+      },
+    ];
+    state.pendingReviewRows = [
+      {
+        id: "ms-admin-l5",
+        member_id: ADMIN_MEMBER_ID,
+        skill_id: SKILL_CLOUD_ID,
+        current_level: 5,
+        verification_status: "pending_review",
+        years_of_experience: 7,
+        evidence_note: "DC Lead architecture ownership",
+        last_evaluated_at: "2026-12-01",
+        member: { id: ADMIN_MEMBER_ID, code: "M010", full_name: "Admin Nguyen", teams: { name: "Team Cloud" } },
+        skill: { id: SKILL_CLOUD_ID, code: "SKL-CLD-01", name: "Cloud Architecture & AWS Services", skill_domains: { slug: "cloud" } },
+      },
+    ];
+
+    const result = await loadSkillsWorkspace({
+      viewer: { role: "admin", memberId: ADMIN_MEMBER_ID },
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.isOwnProfile).toBe(true);
+    expect(result.canEdit).toBe(true);
+    expect(result.canReview).toBe(true);
+    expect(result.pendingReviews).toHaveLength(1);
+    expect(result.pendingReviews[0].memberId).toBe(ADMIN_MEMBER_ID);
+
+    const pendingCall = recordedCalls.find(
+      (c) =>
+        c.table === "member_skills" &&
+        c.eqs.some(([col, val]) => col === "verification_status" && val === "pending_review"),
+    );
+    expect(pendingCall?.neqs).toEqual([]);
+  });
+
+  it("keeps canReview true and queries all pending reviews for an unlinked admin (E3)", async () => {
+    const result = await loadSkillsWorkspace({
+      viewer: { role: "admin", memberId: null },
+      targetMemberId: MEMBER_ID,
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.isOwnProfile).toBe(false);
+    expect(result.canReview).toBe(true);
+
+    const pendingCall = recordedCalls.find(
+      (c) =>
+        c.table === "member_skills" &&
+        c.eqs.some(([col, val]) => col === "verification_status" && val === "pending_review"),
+    );
+    expect(pendingCall?.neqs).toEqual([]);
+  });
+
+  it("prevents a manager from reviewing their own profile and excludes their own pending review (E1)", async () => {
+    state.memberRow = {
+      id: MANAGER_MEMBER_ID,
+      code: "M099",
+      full_name: "Manager Tran",
+      teams: { name: "Team Cloud" },
+    };
+    state.pendingReviewRows = [
+      {
+        id: "rev-mgr-self",
+        member_id: MANAGER_MEMBER_ID,
+        skill_id: SKILL_CLOUD_ID,
+        current_level: 5,
+        verification_status: "pending_review",
+        years_of_experience: 5,
+        evidence_note: "Own request",
+        last_evaluated_at: "2026-12-01",
+        member: { id: MANAGER_MEMBER_ID, code: "M099", full_name: "Manager Tran", teams: { name: "Team Cloud" } },
+        skill: { id: SKILL_CLOUD_ID, code: "SKL-CLD-01", name: "Cloud Architecture & AWS Services", skill_domains: { slug: "cloud" } },
+      },
+      {
+        id: "rev-other",
+        member_id: OTHER_MEMBER_ID,
+        skill_id: SKILL_BACKEND_ID,
+        current_level: 5,
+        verification_status: "pending_review",
+        years_of_experience: 4,
+        evidence_note: "Team member request",
+        last_evaluated_at: "2026-12-01",
+        member: { id: OTHER_MEMBER_ID, code: "M003", full_name: "Le Minh Chau", teams: { name: "Team Cloud" } },
+        skill: { id: SKILL_BACKEND_ID, code: "SKL-BED-04", name: "System Architecture & Scalability Patterns", skill_domains: { slug: "backend" } },
+      },
+    ];
+
+    const result = await loadSkillsWorkspace({
+      viewer: { role: "manager", memberId: MANAGER_MEMBER_ID },
+    });
+
+    expect(result.status).toBe("ok");
+    if (result.status !== "ok") return;
+    expect(result.isOwnProfile).toBe(true);
+    expect(result.canEdit).toBe(true);
+    expect(result.canReview).toBe(false);
+    expect(result.pendingReviews.map((r) => r.memberId)).toEqual([OTHER_MEMBER_ID]);
+
+    const pendingCall = recordedCalls.find(
+      (c) =>
+        c.table === "member_skills" &&
+        c.eqs.some(([col, val]) => col === "verification_status" && val === "pending_review"),
+    );
+    expect(pendingCall?.neqs).toEqual([["member_id", MANAGER_MEMBER_ID]]);
   });
 });
 

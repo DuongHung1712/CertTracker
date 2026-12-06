@@ -12,12 +12,12 @@ import { FilterBar } from "@/components/data/filter-bar";
 import { rowActionsColumn } from "@/components/data/row-actions-column";
 import { useConfirmedDelete } from "@/components/data/use-confirmed-delete";
 import { OptionSelect, type SelectOption } from "@/components/option-select";
-import { CatalogueStatusBadge } from "@/components/status/record-status";
+import { CATALOGUE_STATUS_LABEL, CatalogueStatusBadge } from "@/components/status/record-status";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { approveCertificate, deleteCertificate, rejectCertificate } from "@/features/certificates/actions";
-import { CERTIFICATE_ADD_NEUTRAL_LABEL, CERTIFICATE_KIND_LABEL, CERTIFICATE_KIND_NOUN, CERTIFICATE_KINDS, certificateDeleteHint, formatPreparedBy } from "@/features/certificates/schema";
+import { CERTIFICATE_ADD_NEUTRAL_LABEL, CERTIFICATE_KIND_LABEL, CERTIFICATE_KIND_NOUN, CERTIFICATE_KINDS, certificateDeleteHint } from "@/features/certificates/schema";
 import { CertificateSheet } from "@/features/certificates/components/certificate-sheet";
 import type { CertificateRow } from "@/features/certificates/queries";
 import { pluralize } from "@/lib/plural";
@@ -26,8 +26,9 @@ import { foldText } from "@/lib/text";
 const ALL = "all";
 const STATUS_FILTER: SelectOption[] = [
   { id: ALL, name: "All statuses" },
-  { id: "pending", name: "Waiting for approval" },
-  { id: "approved", name: "Approved" },
+  { id: "pending", name: CATALOGUE_STATUS_LABEL.pending },
+  { id: "approved", name: CATALOGUE_STATUS_LABEL.approved },
+  { id: "rejected", name: CATALOGUE_STATUS_LABEL.rejected },
 ];
 const KIND_FILTER: SelectOption[] = [
   { id: ALL, name: "All kinds" },
@@ -36,10 +37,9 @@ const KIND_FILTER: SelectOption[] = [
 
 const NO_CERT_TYPES_OR_PROVIDERS_HINT = "Add a certificate type and a provider first.";
 
-/** Exams list the courses that prepare for them; completions name the course that grants them. */
-function courseCellText(row: CertificateRow, names: string[]): string | null {
-  if (row.kind === "exam") return names.length > 0 ? `Prepared by: ${formatPreparedBy(names)}` : null;
-  return row.courseName ? `Granted by: ${row.courseName}` : null;
+/** Completions name the course that grants them; exams are independent of courses. */
+function courseCellText(row: CertificateRow): string | null {
+  return row.kind === "completion" && row.courseName ? `Granted by: ${row.courseName}` : null;
 }
 
 function toCertificateInput(row: CertificateRow) {
@@ -62,7 +62,6 @@ export function CertificatesTable({
   providers,
   courses,
   hasCourses,
-  preparedBy,
   canManage,
   initialSearch = "",
 }: {
@@ -72,8 +71,6 @@ export function CertificatesTable({
   /** Courses that grant nothing yet; the table adds back the one the edited completion already uses. */
   courses: SelectOption[];
   hasCourses: boolean;
-  /** Names of the courses that prepare for each exam, keyed by certificate id. */
-  preparedBy: Record<string, string[]>;
   canManage: boolean;
   /** Starting value of the search box (Data Quality links here with ?search=<name>). */
   initialSearch?: string;
@@ -83,6 +80,8 @@ export function CertificatesTable({
   const [kindFilter, setKindFilter] = useState(ALL);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<CertificateRow | null>(null);
+  const [rejecting, setRejecting] = useState<CertificateRow | null>(null);
+  const [rejectPending, setRejectPending] = useState(false);
   const removal = useConfirmedDelete<CertificateRow>({
     remove: (certificate) => deleteCertificate({ id: certificate.id }),
     successMessage: (certificate) => `Deleted ${CERTIFICATE_KIND_NOUN[certificate.kind]} ${certificate.name}`,
@@ -94,9 +93,9 @@ export function CertificatesTable({
       if (statusFilter !== ALL && c.catalogueStatus !== statusFilter) return false;
       if (kindFilter !== ALL && c.kind !== kindFilter) return false;
       if (!query) return true;
-      return foldText(`${c.name} ${c.providerName} ${c.certTypeName} ${c.courseName ?? ""} ${(preparedBy[c.id] ?? []).join(" ")}`).includes(query);
+      return foldText(`${c.name} ${c.providerName} ${c.certTypeName} ${c.courseName ?? ""}`).includes(query);
     });
-  }, [certificates, preparedBy, search, statusFilter, kindFilter]);
+  }, [certificates, search, statusFilter, kindFilter]);
 
   const columns: ColumnDef<CertificateRow, unknown>[] = [
     {
@@ -146,7 +145,7 @@ export function CertificatesTable({
       header: "Course",
       enableSorting: false,
       cell: ({ row }) => {
-        const text = courseCellText(row.original, preparedBy[row.original.id] ?? []);
+        const text = courseCellText(row.original);
         return text ? <TruncatedCell text={text} /> : <span className="text-muted-foreground">—</span>;
       },
     },
@@ -169,16 +168,7 @@ export function CertificatesTable({
                   >
                     Approve
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={async () => {
-                      const res = await rejectCertificate({ id: row.id });
-                      if (!res.ok) {
-                        toast.error(res.error, { duration: Infinity });
-                      } else {
-                        toast.success(`Rejected ${row.name}`);
-                      }
-                    }}
-                  >
+                  <DropdownMenuItem variant="destructive" onClick={() => setRejecting(row)}>
                     Reject
                   </DropdownMenuItem>
                 </>
@@ -266,6 +256,25 @@ export function CertificatesTable({
             pendingLabel="Deleting…"
             pending={removal.pending}
             onConfirm={removal.confirm}
+          />
+          <ConfirmDialog
+            open={rejecting !== null}
+            onOpenChange={(open) => !open && setRejecting(null)}
+            title={`Reject ${rejecting?.name ?? "this proposal"}?`}
+            description="Members who already picked it keep their items, but it no longer counts. It cannot be undone here."
+            variant="destructive"
+            confirmLabel="Reject"
+            pendingLabel="Rejecting…"
+            pending={rejectPending}
+            onConfirm={async () => {
+              if (!rejecting) return;
+              setRejectPending(true);
+              const res = await rejectCertificate({ id: rejecting.id });
+              setRejectPending(false);
+              if (!res.ok) toast.error(res.error, { duration: Infinity });
+              else toast.success(`Rejected ${rejecting.name}`);
+              setRejecting(null);
+            }}
           />
         </>
       )}

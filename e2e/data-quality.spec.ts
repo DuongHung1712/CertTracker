@@ -37,7 +37,7 @@ test("the admin approves and rejects member proposals from Data Quality", async 
 
     await signIn(page, "admin@certtracker.test");
     await page.goto("/courses");
-    await expect(page.getByRole("tab", { name: /Courses/ })).toContainText("waiting for approval");
+    await expect(page.getByRole("tab", { name: /Courses/ })).toContainText("awaiting admin approval");
 
     await page.goto("/data-quality");
     await page.getByPlaceholder(/Search by name/).fill(String(stamp));

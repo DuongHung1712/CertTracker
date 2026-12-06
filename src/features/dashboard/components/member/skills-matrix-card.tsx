@@ -81,7 +81,7 @@ export function SkillsMatrixCard({ summary = EMPTY_SUMMARY }: { summary?: Member
           <div className="flex flex-col gap-1">
             <p className="text-body font-medium text-foreground">No skills rated yet</p>
             <p className="text-caption text-muted-foreground">
-              Rate the skills you use and link certificates for verified status.
+              Rate the skills you use and link certificates for certified status.
             </p>
           </div>
           <Link

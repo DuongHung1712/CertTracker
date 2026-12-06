@@ -110,7 +110,7 @@ test("admin adds a record with evidence, opens it, and deletes it", async ({ pag
     }).toPass({ timeout: 15_000 });
     // The Evidence column shows the same file without opening the menu.
     await page.keyboard.press("Escape");
-    await expect(row.getByRole("link", { name: "Proof file attached" })).toHaveAttribute("href", /^\/api\/records\/[0-9a-f-]+\/evidence$/);
+    await expect(row.getByRole("link", { name: "Evidence file attached" })).toHaveAttribute("href", /^\/api\/records\/[0-9a-f-]+\/evidence$/);
     await openRowMenu(row);
     const href = await link.getAttribute("href");
     expect(href).toMatch(/^\/api\/records\/[0-9a-f-]+\/evidence$/);
@@ -456,7 +456,7 @@ test("member uploads, opens and removes evidence on their own certificate", asyn
     expect(response.status()).toBe(307);
     expect(response.headers()["location"]).toContain("/storage/v1/object/sign/certificates/");
     await page.keyboard.press("Escape");
-    await expect(row.getByRole("link", { name: "Proof file attached" })).toBeVisible();
+    await expect(row.getByRole("link", { name: "Evidence file attached" })).toBeVisible();
 
     // Remove it through the sheet.
     await clickMenuItem(page, row, "Edit");
@@ -476,7 +476,7 @@ test("member uploads, opens and removes evidence on their own certificate", asyn
     }).toPass({ timeout: 15_000 });
     await page.keyboard.press("Escape");
     // Still a certificate, now without proof: the Evidence column shows the gap.
-    await expect(row.getByText("No proof yet")).toBeVisible();
+    await expect(row.getByText("No evidence yet")).toBeVisible();
   } finally {
     await removeChauCertificates();
   }
@@ -515,7 +515,7 @@ test("a member's My learning page offers Certificates and Learning tabs, each wi
   await expect(page.getByRole("heading", { name: "My learning", level: 1 })).toBeVisible();
   await expect(page.getByText("Your certificates, and the courses and exams you are working on.")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Certificates (0)" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeVisible();
+  await expect(page.getByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add certificate" })).toBeVisible();
   await page.getByRole("tab", { name: "Learning (1)" }).click();
   await expect(page).toHaveURL(/\/me\?tab=learning$/);

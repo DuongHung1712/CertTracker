@@ -31,7 +31,7 @@ export type AdminAttentionItem =
 
 /**
  * Builds the "Needs attention" list for the Admin dashboard:
- * catalogue proposals waiting for approval first (never cut), then expired certificates (most overdue first),
+ * catalogue proposals awaiting admin approval first (never cut), then expired certificates (most overdue first),
  * then certificates expiring within 30 days (soonest first), cut to ADMIN_ATTENTION_LIMIT,
  * then one data quality summary that the cut never drops.
  */
@@ -64,7 +64,7 @@ export function getAdminNeedsAttentionItems(
       type: "proposals",
       count: proposalCount,
       label: "Catalogue proposals",
-      detail: `${pluralize(proposalCount, "proposal")} waiting for approval`,
+      detail: `${pluralize(proposalCount, "proposal")} awaiting admin approval`,
       href: "/data-quality?type=proposals",
     });
   }

@@ -31,3 +31,16 @@ export function sniffEvidenceType(bytes: Uint8Array): EvidenceMime | null {
 export function evidencePath(memberId: string, recordId: string, mime: EvidenceMime, now: number): string {
   return `${memberId}/${recordId}/${now}.${EXTENSION[mime]}`;
 }
+
+/** True only when `path` lives directly under `${memberId}/${recordId}/` with no traversal segments. */
+export function isOwnEvidencePath(
+  memberId: string | null | undefined,
+  recordId: string | null | undefined,
+  path: string | null | undefined,
+): path is string {
+  if (!memberId || !recordId || !path) return false;
+  const prefix = `${memberId}/${recordId}/`;
+  if (!path.startsWith(prefix)) return false;
+  const filename = path.slice(prefix.length);
+  return filename.length > 0 && !filename.includes("/") && !filename.includes("\\") && filename !== "." && filename !== "..";
+}

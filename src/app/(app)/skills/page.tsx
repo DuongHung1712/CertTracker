@@ -4,6 +4,8 @@ import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/data/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { getCurrentUser } from "@/features/auth/queries";
+import { SectionError } from "@/features/dashboard/components/section";
+import { settle } from "@/features/dashboard/settle";
 import { SkillMemberSwitcher } from "@/features/skills/components/skill-member-switcher";
 import { UnlinkedPendingReviews } from "@/features/skills/components/skill-review-dialog";
 import { SkillsRealtime } from "@/features/skills/components/skills-realtime";
@@ -53,19 +55,24 @@ export default async function SkillsPage({
 
   if (!user.memberId && !requestedMemberId) {
     if (isManagerOrAdmin) {
-      const [pendingReviews, directoryMembers] = await Promise.all([
-        listPendingSkillReviews(null),
-        listSkillDirectoryMembers(),
+      const [pendingReviewsResult, directoryResult] = await Promise.all([
+        settle(listPendingSkillReviews(null)),
+        settle(listSkillDirectoryMembers()),
       ]);
       return (
         <div className="flex min-w-0 flex-col gap-6">
           <PageHeader
             title="Skill reviews"
             description="Review Level 5 requests or inspect any team member's skill profile."
-            actions={<SkillMemberSwitcher members={directoryMembers} />}
+            actions={directoryResult.ok ? <SkillMemberSwitcher members={directoryResult.data} /> : undefined}
           />
           <SkillsRealtime />
-          <UnlinkedPendingReviews initialReviews={pendingReviews} />
+          {pendingReviewsResult.ok ? (
+            <UnlinkedPendingReviews initialReviews={pendingReviewsResult.data} />
+          ) : (
+            <SectionError title="Skill reviews" />
+          )}
+          {!directoryResult.ok && <SectionError title="Members" />}
           <EmptyState
             title="Choose a member in Members to view their skills"
             description="Your account is not linked to a member profile yet. Pick a member above or open Members to inspect or review a team member."
@@ -90,13 +97,31 @@ export default async function SkillsPage({
     );
   }
 
-  const [workspace, directoryMembers] = await Promise.all([
-    loadSkillsWorkspace({
-      viewer: { role: user.role, memberId: user.memberId },
-      targetMemberId: requestedMemberId || null,
-    }),
-    isManagerOrAdmin ? listSkillDirectoryMembers() : Promise.resolve([]),
+  const [workspaceResult, directoryResult] = await Promise.all([
+    settle(
+      loadSkillsWorkspace({
+        viewer: { role: user.role, memberId: user.memberId },
+        targetMemberId: requestedMemberId || null,
+      }),
+    ),
+    isManagerOrAdmin ? settle(listSkillDirectoryMembers()) : Promise.resolve({ ok: true as const, data: [] }),
   ]);
+
+  if (!workspaceResult.ok) {
+    const isOwn = !requestedMemberId || requestedMemberId === user.memberId;
+    return (
+      <div className="flex min-w-0 flex-col gap-6">
+        <PageHeader
+          title={isOwn ? "My skills" : "Skills"}
+          description={isOwn ? SKILLS_DESCRIPTION : "Member skill profile."}
+        />
+        <SectionError title="Skills" />
+      </div>
+    );
+  }
+
+  const workspace = workspaceResult.data;
+  const directoryMembers = directoryResult.ok ? directoryResult.data : [];
 
   if (workspace.status === "not_found") {
     const backHref = user.role === "member" ? "/dashboard" : "/members";
@@ -127,12 +152,14 @@ export default async function SkillsPage({
         description={
           workspace.isOwnProfile
             ? SKILLS_DESCRIPTION
-            : "Review ratings, verified certificates, and Level 5 requests."
+            : "Review ratings, certified skills, and Level 5 requests."
         }
         actions={ownTour ? <TourReplayButton href="/skills?tour=1" label="Skills page tour" target="skills-tour" /> : undefined}
       />
       <SkillsRealtime />
+      {!directoryResult.ok && <SectionError title="Members" />}
       <SkillsView
+        key={workspace.targetMember.id}
         workspace={workspace}
         viewerHasMemberProfile={Boolean(user.memberId)}
         viewerMemberId={user.memberId}

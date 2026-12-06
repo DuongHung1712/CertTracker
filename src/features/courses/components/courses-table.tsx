@@ -14,7 +14,7 @@ import { FilterBar } from "@/components/data/filter-bar";
 import { rowActionsColumn } from "@/components/data/row-actions-column";
 import { useConfirmedDelete } from "@/components/data/use-confirmed-delete";
 import { OptionSelect, type SelectOption } from "@/components/option-select";
-import { CatalogueStatusBadge } from "@/components/status/record-status";
+import { CATALOGUE_STATUS_LABEL, CatalogueStatusBadge } from "@/components/status/record-status";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -27,8 +27,9 @@ import { foldText } from "@/lib/text";
 const ALL = "all";
 const STATUS_FILTER: SelectOption[] = [
   { id: ALL, name: "All statuses" },
-  { id: "pending", name: "Waiting for approval" },
-  { id: "approved", name: "Approved" },
+  { id: "pending", name: CATALOGUE_STATUS_LABEL.pending },
+  { id: "approved", name: CATALOGUE_STATUS_LABEL.approved },
+  { id: "rejected", name: CATALOGUE_STATUS_LABEL.rejected },
 ];
 
 type Course = {
@@ -68,6 +69,8 @@ export function CoursesTable({
   const [statusFilter, setStatusFilter] = useState(ALL);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
+  const [rejecting, setRejecting] = useState<Course | null>(null);
+  const [rejectPending, setRejectPending] = useState(false);
   const removal = useConfirmedDelete<Course>({
     remove: (course) => deleteCourse({ id: course.id }),
     successMessage: (course) => `Deleted course ${course.name}`,
@@ -160,7 +163,7 @@ export function CoursesTable({
               row.catalogueStatus === "pending" ? (
                 <>
                   <DropdownMenuItem onClick={() => void review(row, "approve")}>Approve</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void review(row, "reject")}>Reject</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onClick={() => setRejecting(row)}>Reject</DropdownMenuItem>
                 </>
               ) : null,
           }),
@@ -257,6 +260,23 @@ export function CoursesTable({
               </Link>
             )}
           </ConfirmDialog>
+          <ConfirmDialog
+            open={rejecting !== null}
+            onOpenChange={(open) => !open && setRejecting(null)}
+            title={`Reject ${rejecting?.name ?? "this proposal"}?`}
+            description="Members who already picked it keep their items, but it no longer counts. It cannot be undone here."
+            variant="destructive"
+            confirmLabel="Reject"
+            pendingLabel="Rejecting…"
+            pending={rejectPending}
+            onConfirm={async () => {
+              if (!rejecting) return;
+              setRejectPending(true);
+              await review(rejecting, "reject");
+              setRejectPending(false);
+              setRejecting(null);
+            }}
+          />
         </>
       )}
     </div>

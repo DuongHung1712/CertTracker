@@ -1,6 +1,6 @@
 // Server-only in practice: it pulls in the xlsx writer; call it from route handlers, not client components.
 import * as XLSX from "xlsx";
-import { RECORD_STATUS_LABEL } from "@/components/status/labels";
+import { APPROVAL_LABEL, RECORD_STATUS_LABEL } from "@/components/status/labels";
 import { expiryMeta, toExpiryStatus } from "@/components/status/expiry";
 import { CERTIFICATE_KIND_LABEL } from "@/features/certificates/schema";
 import { toCsv } from "@/features/export/csv";
@@ -52,8 +52,6 @@ export function learningExportRows(items: LearningRow[], profiles: Map<string, C
     } satisfies ExportRow;
   });
 }
-
-const APPROVAL_LABEL = { waiting: "Waiting for approval", approved: "Approved", returned: "Returned" } as const;
 
 type ColumnKind = "text" | "number" | "date" | "percent";
 type Value = string | number | null;

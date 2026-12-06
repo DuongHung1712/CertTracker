@@ -24,7 +24,7 @@ export default async function MembersPage({
     settle(listTeamOptionsForCurrentUser()),
     settle(listCareerRoles()),
     isAdmin ? settle(listMemberScopes()) : Promise.resolve({ ok: true as const, data: new Map<string, MemberScope[]>() }),
-    settle(listPendingSkillReviewCounts(user?.memberId ?? null)),
+    settle(listPendingSkillReviewCounts(isAdmin ? null : (user?.memberId ?? null))),
   ]);
 
   // Data Quality links open the list already searched (?search=<name>); the key remounts the table when it changes.
