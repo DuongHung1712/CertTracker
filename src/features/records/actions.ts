@@ -6,7 +6,7 @@ import { idSchema, recordIdsSchema, recordSchema, reviewSchema, type RecordInput
 import { assertAffected } from "@/lib/assert-affected";
 import { mapPostgresError } from "@/lib/postgres-error";
 import { err, ok, type Result } from "@/lib/result";
-import { EVIDENCE_EMPTY_MESSAGE, EVIDENCE_TOO_LARGE_MESSAGE, EVIDENCE_WRONG_TYPE_MESSAGE, evidencePath, MAX_EVIDENCE_BYTES, sniffEvidenceType } from "@/lib/storage/evidence";
+import { EVIDENCE_EMPTY_MESSAGE, EVIDENCE_TOO_LARGE_MESSAGE, EVIDENCE_WRONG_TYPE_MESSAGE, evidencePath, isOwnEvidencePath, MAX_EVIDENCE_BYTES, sniffEvidenceType } from "@/lib/storage/evidence";
 import { createSupabaseStorage } from "@/lib/storage/supabase-storage";
 import { createClient } from "@/lib/supabase/server";
 
@@ -111,15 +111,15 @@ export async function deleteRecord(input: { id: string }): Promise<Result<null>>
     .from("training_records")
     .delete()
     .eq("id", parsed.data.id)
-    .select("id, evidence_path");
+    .select("id, member_id, evidence_path");
   if (error) return err(mapPostgresError(error));
   const guard = assertAffected(data);
   if (guard) return guard;
   // Row first, file second: if the file removal fails we leave a private orphan, never a record
   // pointing at a missing file.
-  const evidencePath = data?.[0]?.evidence_path;
-  if (evidencePath) {
-    const { error: removeError } = await supabase.storage.from("certificates").remove([evidencePath]);
+  const deleted = data?.[0];
+  if (deleted && isOwnEvidencePath(deleted.member_id, deleted.id, deleted.evidence_path)) {
+    const { error: removeError } = await supabase.storage.from("certificates").remove([deleted.evidence_path]);
     if (removeError) console.error("evidence cleanup failed", removeError.message);
   }
   revalidate();
@@ -131,11 +131,13 @@ export async function deleteRecords(input: { ids: string[] }): Promise<Result<{ 
   const parsed = recordIdsSchema.safeParse(input);
   if (!parsed.success) return err("Invalid data");
   const supabase = await createClient();
-  const { data, error } = await supabase.from("training_records").delete().in("id", parsed.data.ids).select("id, evidence_path");
+  const { data, error } = await supabase.from("training_records").delete().in("id", parsed.data.ids).select("id, member_id, evidence_path");
   if (error) return err(mapPostgresError(error));
   const guard = assertAffected(data);
   if (guard && !guard.ok) return err(guard.error);
-  const paths = (data ?? []).flatMap((row) => (row.evidence_path ? [row.evidence_path] : []));
+  const paths = (data ?? []).flatMap((row) =>
+    isOwnEvidencePath(row.member_id, row.id, row.evidence_path) ? [row.evidence_path] : [],
+  );
   if (paths.length > 0) {
     const { error: removeError } = await supabase.storage.from("certificates").remove(paths);
     if (removeError) console.error("evidence cleanup failed", removeError.message);
@@ -183,7 +185,9 @@ export async function uploadEvidence(formData: FormData): Promise<Result<null>> 
     await storage.delete(path).catch(() => undefined); // do not leave the new file orphaned
     return guard;
   }
-  if (record.evidence_path) await storage.delete(record.evidence_path).catch(() => undefined);
+  if (isOwnEvidencePath(record.member_id, record.id, record.evidence_path)) {
+    await storage.delete(record.evidence_path).catch(() => undefined);
+  }
   revalidate();
   return ok(null);
 }
@@ -194,7 +198,7 @@ export async function removeEvidence(input: { id: string }): Promise<Result<null
   const supabase = await createClient();
   const { data: record, error: readError } = await supabase
     .from("training_records")
-    .select("id, evidence_path")
+    .select("id, member_id, evidence_path")
     .eq("id", parsed.data.id)
     .maybeSingle();
   if (readError) return err(mapPostgresError(readError));
@@ -209,7 +213,9 @@ export async function removeEvidence(input: { id: string }): Promise<Result<null
   if (error) return err(mapPostgresError(error));
   const guard = assertAffected(rows);
   if (guard) return guard;
-  await createSupabaseStorage(supabase).delete(record.evidence_path).catch(() => undefined);
+  if (isOwnEvidencePath(record.member_id, record.id, record.evidence_path)) {
+    await createSupabaseStorage(supabase).delete(record.evidence_path).catch(() => undefined);
+  }
   revalidate();
   return ok(null);
 }

@@ -249,7 +249,7 @@ export async function loadSkillsWorkspace({
         .order("id")
         .range(from, to),
     ),
-    isManagerOrAdmin ? listPendingSkillReviews(viewer.memberId) : Promise.resolve([]),
+    isManagerOrAdmin ? listPendingSkillReviews(viewer.role === "admin" ? null : viewer.memberId) : Promise.resolve([]),
   ]);
 
   if (memberRes.error) throw new Error(memberRes.error.message);
@@ -346,7 +346,7 @@ export async function loadSkillsWorkspace({
     profileSkills,
     catalogSkills,
     canEdit: isOwnProfile,
-    canReview: (viewer.role === "admin" || viewer.role === "manager") && !isOwnProfile,
+    canReview: viewer.role === "admin" || (viewer.role === "manager" && !isOwnProfile),
     isOwnProfile,
     pendingReviews,
   };

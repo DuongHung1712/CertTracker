@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { approveCertificate, deleteCertificate, rejectCertificate } from "@/features/certificates/actions";
-import { CERTIFICATE_ADD_NEUTRAL_LABEL, CERTIFICATE_KIND_LABEL, CERTIFICATE_KIND_NOUN, CERTIFICATE_KINDS, certificateDeleteHint, formatPreparedBy } from "@/features/certificates/schema";
+import { CERTIFICATE_ADD_NEUTRAL_LABEL, CERTIFICATE_KIND_LABEL, CERTIFICATE_KIND_NOUN, CERTIFICATE_KINDS, certificateDeleteHint } from "@/features/certificates/schema";
 import { CertificateSheet } from "@/features/certificates/components/certificate-sheet";
 import type { CertificateRow } from "@/features/certificates/queries";
 import { pluralize } from "@/lib/plural";
@@ -36,10 +36,9 @@ const KIND_FILTER: SelectOption[] = [
 
 const NO_CERT_TYPES_OR_PROVIDERS_HINT = "Add a certificate type and a provider first.";
 
-/** Exams list the courses that prepare for them; completions name the course that grants them. */
-function courseCellText(row: CertificateRow, names: string[]): string | null {
-  if (row.kind === "exam") return names.length > 0 ? `Prepared by: ${formatPreparedBy(names)}` : null;
-  return row.courseName ? `Granted by: ${row.courseName}` : null;
+/** Completions name the course that grants them; exams are independent of courses. */
+function courseCellText(row: CertificateRow): string | null {
+  return row.kind === "completion" && row.courseName ? `Granted by: ${row.courseName}` : null;
 }
 
 function toCertificateInput(row: CertificateRow) {
@@ -62,7 +61,6 @@ export function CertificatesTable({
   providers,
   courses,
   hasCourses,
-  preparedBy,
   canManage,
   initialSearch = "",
 }: {
@@ -72,8 +70,6 @@ export function CertificatesTable({
   /** Courses that grant nothing yet; the table adds back the one the edited completion already uses. */
   courses: SelectOption[];
   hasCourses: boolean;
-  /** Names of the courses that prepare for each exam, keyed by certificate id. */
-  preparedBy: Record<string, string[]>;
   canManage: boolean;
   /** Starting value of the search box (Data Quality links here with ?search=<name>). */
   initialSearch?: string;
@@ -94,9 +90,9 @@ export function CertificatesTable({
       if (statusFilter !== ALL && c.catalogueStatus !== statusFilter) return false;
       if (kindFilter !== ALL && c.kind !== kindFilter) return false;
       if (!query) return true;
-      return foldText(`${c.name} ${c.providerName} ${c.certTypeName} ${c.courseName ?? ""} ${(preparedBy[c.id] ?? []).join(" ")}`).includes(query);
+      return foldText(`${c.name} ${c.providerName} ${c.certTypeName} ${c.courseName ?? ""}`).includes(query);
     });
-  }, [certificates, preparedBy, search, statusFilter, kindFilter]);
+  }, [certificates, search, statusFilter, kindFilter]);
 
   const columns: ColumnDef<CertificateRow, unknown>[] = [
     {
@@ -146,7 +142,7 @@ export function CertificatesTable({
       header: "Course",
       enableSorting: false,
       cell: ({ row }) => {
-        const text = courseCellText(row.original, preparedBy[row.original.id] ?? []);
+        const text = courseCellText(row.original);
         return text ? <TruncatedCell text={text} /> : <span className="text-muted-foreground">—</span>;
       },
     },

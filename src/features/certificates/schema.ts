@@ -9,13 +9,6 @@ export const CERTIFICATE_KIND_LABEL: Record<CertificateKind, string> = { exam: "
 /** What to call one row in a sentence: an exam is a "certificate", a completion a "course certificate". */
 export const CERTIFICATE_KIND_NOUN: Record<CertificateKind, string> = { exam: "certificate", completion: "course certificate" };
 
-/** Course names for the "Prepared by" cell: the first few, then "+N more". */
-export function formatPreparedBy(names: string[], max = 2): string {
-  if (names.length === 0) return "—";
-  const shown = names.slice(0, max).join(", ");
-  return names.length > max ? `${shown} +${names.length - max} more` : shown;
-}
-
 /** Short explanation under the Kind select. */
 export const CERTIFICATE_KIND_HELP =
   "Exam: earned by passing an exam, has a validity. Course certificate: earned by finishing a course, granted by one course.";

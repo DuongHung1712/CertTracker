@@ -58,7 +58,8 @@ test.describe("catalogue export", () => {
     const csv = await exportCatalogue(page, "Export CSV");
     expect([...csv.bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const text = csv.bytes.toString("utf8");
-    expect(text).toContain("Name,Kind,Certificate type,Provider,Level,Validity (months),Link,Granting course,Prepared by");
+    expect(text).toContain("Name,Kind,Certificate type,Provider,Level,Validity (months),Link,Granting course");
+    expect(text).not.toContain("Prepared by");
     expect(text).toContain("AWS Solutions Architect Associate");
     expect(text).not.toContain("Trần Thị Bình");
     expect(csv.filename).toMatch(/^certtracker-catalogue-\d{4}-\d{2}-\d{2}\.csv$/);
@@ -67,7 +68,7 @@ test.describe("catalogue export", () => {
     const book = XLSX.read(xlsx.bytes);
     expect(book.SheetNames).toEqual(["Certificates", "Courses"]);
     const courses = XLSX.utils.sheet_to_json<string[]>(book.Sheets.Courses, { header: 1 });
-    expect(courses[0]).toEqual(["Name", "Provider", "Prepares for", "Grants", "Cost", "Currency", "Duration (hours)", "Refundable", "Refund conditions", "Link"]);
+    expect(courses[0]).toEqual(["Name", "Provider", "Grants", "Cost", "Currency", "Duration (hours)", "Refundable", "Refund conditions", "Link"]);
     expect(courses.length).toBeGreaterThan(1);
   });
 
