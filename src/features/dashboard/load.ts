@@ -169,7 +169,9 @@ export async function loadManagerDashboard(
   const displayName = currentMember?.fullName ?? user.email;
 
   const greeting = getGreeting(displayName, now);
-  const subtitle = formatManagerSubtitle(managedTeamNames, members.length);
+  const subtitle = !managedTeamsResult.ok
+    ? "Your teams could not be loaded."
+    : formatManagerSubtitle(managedTeamNames, membersResult.ok ? members.length : null);
 
   return {
     greeting,

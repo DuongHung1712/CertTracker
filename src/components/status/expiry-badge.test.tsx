@@ -15,7 +15,12 @@ describe("ExpiryBadge live dot (Credential Vault)", () => {
     expect(html()).toContain("vault-live-dot");
   });
 
-  it("has no live dot on an item that waits for approval, was returned or was renewed", () => {
-    expect(html(false)).not.toContain("vault-live-dot");
+  it("has no live dot, uses muted de-emphasized styling and exposes not counted yet for screen readers when counted=false", () => {
+    const uncounted = html(false);
+    expect(uncounted).not.toContain("vault-live-dot");
+    expect(uncounted).toContain("text-muted-foreground");
+    expect(uncounted).toContain("border-dashed");
+    expect(uncounted).toContain("not counted yet");
+    expect(uncounted).toContain('data-counted="false"');
   });
 });

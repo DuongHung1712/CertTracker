@@ -68,6 +68,8 @@ export function CoursesTable({
   const [statusFilter, setStatusFilter] = useState(ALL);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
+  const [rejecting, setRejecting] = useState<Course | null>(null);
+  const [rejectPending, setRejectPending] = useState(false);
   const removal = useConfirmedDelete<Course>({
     remove: (course) => deleteCourse({ id: course.id }),
     successMessage: (course) => `Deleted course ${course.name}`,
@@ -160,7 +162,7 @@ export function CoursesTable({
               row.catalogueStatus === "pending" ? (
                 <>
                   <DropdownMenuItem onClick={() => void review(row, "approve")}>Approve</DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => void review(row, "reject")}>Reject</DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onClick={() => setRejecting(row)}>Reject</DropdownMenuItem>
                 </>
               ) : null,
           }),
@@ -257,6 +259,23 @@ export function CoursesTable({
               </Link>
             )}
           </ConfirmDialog>
+          <ConfirmDialog
+            open={rejecting !== null}
+            onOpenChange={(open) => !open && setRejecting(null)}
+            title={`Reject ${rejecting?.name ?? "this proposal"}?`}
+            description="Members who already picked it keep their items, but it no longer counts. It cannot be undone here."
+            variant="destructive"
+            confirmLabel="Reject"
+            pendingLabel="Rejecting…"
+            pending={rejectPending}
+            onConfirm={async () => {
+              if (!rejecting) return;
+              setRejectPending(true);
+              await review(rejecting, "reject");
+              setRejectPending(false);
+              setRejecting(null);
+            }}
+          />
         </>
       )}
     </div>

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { CoursesTable } from "@/features/courses/components/courses-table";
 
 vi.mock("@/features/courses/actions", () => ({
@@ -33,5 +34,22 @@ describe("CoursesTable proposals (decision #72)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Actions for My Coursera ML" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Approve" }));
     await vi.waitFor(() => expect(approveCourse).toHaveBeenCalledWith({ id: course.id, grantsCompletion: true }));
+  });
+
+  it("asks for confirmation before calling rejectCourse (P1-8)", async () => {
+    vi.clearAllMocks();
+    const { rejectCourse } = await import("@/features/courses/actions");
+    render(<CoursesTable courses={[course]} providers={[]} certTypes={[]} canManage />);
+    await userEvent.click(screen.getByRole("button", { name: "Actions for My Coursera ML" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reject" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Reject My Coursera ML?")).toBeTruthy();
+    expect(rejectCourse).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await vi.waitFor(() => expect(rejectCourse).toHaveBeenCalledWith({ id: course.id }));
+    expect(toast.success).toHaveBeenCalledWith("Rejected My Coursera ML");
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 });

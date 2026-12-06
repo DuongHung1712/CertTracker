@@ -22,9 +22,10 @@ function formatTeamNames(teamNames: string[]): string {
 }
 
 /** Formats the subtitle on the manager dashboard: "You look after Team Cloud (2 members)." */
-export function formatManagerSubtitle(teamNames: string[], memberCount: number): string {
+export function formatManagerSubtitle(teamNames: string[], memberCount: number | null): string {
   if (teamNames.length === 0) return "No teams assigned yet.";
   const names = formatTeamNames(teamNames);
+  if (memberCount === null) return `You look after ${names}.`;
   return `You look after ${names} (${pluralize(memberCount, "member")}).`;
 }
 

@@ -3,11 +3,13 @@ import { type Page } from "@playwright/test";
 import { expect, test } from "./support/test";
 import * as XLSX from "xlsx";
 import { signIn } from "./helpers";
+import { openExportMenu } from "./support/export";
 
-/** Clicks an export link on /records and returns the downloaded file's bytes and suggested name. */
-async function download(page: Page, linkName: "Export CSV" | "Export Excel") {
+/** Opens the export menu on /records, clicks an item and returns the downloaded file's bytes and suggested name. */
+async function download(page: Page, itemName: "Export CSV" | "Export Excel") {
   await page.goto("/records");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: linkName }).click()]);
+  await openExportMenu(page);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: itemName }).click()]);
   const path = await file.path();
   return { bytes: await readFile(path), filename: file.suggestedFilename() };
 }
@@ -47,9 +49,10 @@ test("Excel export is a valid workbook", async ({ page }) => {
 });
 
 test.describe("catalogue export", () => {
-  async function exportCatalogue(page: Page, link: "Export CSV" | "Export Excel") {
+  async function exportCatalogue(page: Page, item: "Export CSV" | "Export Excel") {
     await page.goto("/courses");
-    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: link }).click()]);
+    await openExportMenu(page);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: item }).click()]);
     return { bytes: await readFile(await file.path()), filename: file.suggestedFilename() };
   }
 
@@ -76,6 +79,7 @@ test.describe("catalogue export", () => {
     test(`${email} has no export buttons and the route answers 403`, async ({ page }) => {
       await signIn(page, email);
       await page.goto("/courses");
+      await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Export CSV" })).toHaveCount(0);
       for (const format of ["csv", "xlsx"]) {
         const status = await page.evaluate(async (f) => (await fetch(`/api/export/catalogue?format=${f}`)).status, format);

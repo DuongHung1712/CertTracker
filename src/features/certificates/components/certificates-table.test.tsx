@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { rejectCertificate } from "@/features/certificates/actions";
 import { CertificatesTable } from "@/features/certificates/components/certificates-table";
 import type { CertificateRow } from "@/features/certificates/queries";
 
@@ -55,5 +58,66 @@ describe("CertificatesTable course column (decision #72)", () => {
 
     expect(screen.queryByText(/Prepared by:/i)).toBeNull();
     expect(screen.getByText("Granted by: Docker 101")).toBeTruthy();
+  });
+});
+
+describe("CertificatesTable reject confirmation (P1-8)", () => {
+  const pendingCert: CertificateRow = {
+    ...examCert,
+    id: "00000000-0000-0000-0000-0000000000e3",
+    name: "Proposed AWS Cert",
+    catalogueStatus: "pending",
+  };
+
+  it("opens confirmation dialog on Reject without calling rejectCertificate, then rejects and toasts on confirm", async () => {
+    vi.clearAllMocks();
+    vi.mocked(rejectCertificate).mockResolvedValueOnce({ ok: true, data: null });
+    render(
+      <CertificatesTable
+        certificates={[pendingCert]}
+        certTypes={[{ id: "t1", name: "Cloud" }]}
+        providers={[{ id: "p1", name: "AWS" }]}
+        courses={[]}
+        hasCourses
+        canManage
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Proposed AWS Cert" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reject" }));
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Reject Proposed AWS Cert?")).toBeTruthy();
+    expect(rejectCertificate).not.toHaveBeenCalled();
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+    await vi.waitFor(() => expect(rejectCertificate).toHaveBeenCalledTimes(1));
+    expect(rejectCertificate).toHaveBeenCalledWith({ id: pendingCert.id });
+    expect(toast.success).toHaveBeenCalledWith("Rejected Proposed AWS Cert");
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("shows toast.error and closes dialog without toast.success when rejectCertificate fails", async () => {
+    vi.clearAllMocks();
+    vi.mocked(rejectCertificate).mockResolvedValueOnce({ ok: false, error: "Only an admin can reject." });
+    render(
+      <CertificatesTable
+        certificates={[pendingCert]}
+        certTypes={[{ id: "t1", name: "Cloud" }]}
+        providers={[{ id: "p1", name: "AWS" }]}
+        courses={[]}
+        hasCourses
+        canManage
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Proposed AWS Cert" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Reject" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reject" }));
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Only an admin can reject.", { duration: Infinity }));
+    expect(toast.success).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
 });

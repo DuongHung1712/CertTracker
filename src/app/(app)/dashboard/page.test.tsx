@@ -39,9 +39,11 @@ vi.mock("@/features/dashboard/queries", () => ({
   getRanking: () => getRanking(),
 }));
 vi.mock("@/features/records/components/records-realtime", () => ({ RecordsRealtime: () => null }));
+const listMembersMock = vi.fn(async () => []);
+const listTeamOptionsMock = vi.fn(async () => [{ id: "t1", name: "Team Zephyr" }]);
 vi.mock("@/features/members/queries", () => ({
-  listMembers: vi.fn(async () => []),
-  listTeamOptionsForCurrentUser: vi.fn(async () => [{ id: "t1", name: "Team Zephyr" }]),
+  listMembers: () => listMembersMock(),
+  listTeamOptionsForCurrentUser: () => listTeamOptionsMock(),
 }));
 vi.mock("@/features/career/queries", () => ({ getMemberCareer: vi.fn(async () => ({})) }));
 vi.mock("@/features/records/queries", () => ({
@@ -199,6 +201,8 @@ describe("DashboardPage error isolation (admin)", () => {
 
 describe("DashboardPage (manager)", () => {
   beforeEach(() => {
+    listMembersMock.mockResolvedValue([]);
+    listTeamOptionsMock.mockResolvedValue([{ id: "t1", name: "Team Zephyr" }]);
     getCurrentUser.mockResolvedValue({
       id: "u2",
       email: "manager@certtracker.test",
@@ -216,6 +220,20 @@ describe("DashboardPage (manager)", () => {
     expect(html).not.toContain("Ranked Person");
     // The anonymous org totals were removed from the manager dashboard.
     expect(html).not.toContain("Across the department");
+  });
+
+  it("uses 'Your teams could not be loaded.' subtitle when managed teams fail (TC-29)", async () => {
+    listTeamOptionsMock.mockRejectedValueOnce(new Error("teams boom"));
+    const html = await renderPage();
+    expect(html).toContain("Your teams could not be loaded.");
+    expect(html).not.toContain("No teams assigned yet.");
+  });
+
+  it("omits '(0 members)' from subtitle when members fail to load (TC-25)", async () => {
+    listMembersMock.mockRejectedValueOnce(new Error("members boom"));
+    const html = await renderPage();
+    expect(html).toContain("You look after Team Zephyr.");
+    expect(html).not.toContain("(0 members)");
   });
 });
 

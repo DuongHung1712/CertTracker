@@ -276,6 +276,28 @@ describe("SkillsView", () => {
     expect(screen.getByText("Cloud Architecture & AWS Services")).toBeDefined();
   });
 
+  it("syncs status filter when initialStatus changes on rerender (P1-4)", () => {
+    const returnedSkill: Skill = {
+      ...SKILL_TS,
+      id: "5eed0000-0000-0000-0000-00000000a209",
+      name: "Docker & Containers",
+      category: "devops",
+      currentLevel: 4,
+      verification: "returned",
+      reviewNote: "Add production metrics",
+    };
+    const workspace = makeWorkspace({
+      catalogSkills: [SKILL_AWS, returnedSkill],
+    });
+    const { rerender } = render(<SkillsView workspace={workspace} initialStatus="all" />);
+    expect(screen.getByText("Cloud Architecture & AWS Services")).toBeDefined();
+    expect(screen.getByText("Docker & Containers")).toBeDefined();
+
+    rerender(<SkillsView workspace={workspace} initialStatus="returned" />);
+    expect(screen.queryByText("Cloud Architecture & AWS Services")).toBeNull();
+    expect(screen.getByText("Docker & Containers")).toBeDefined();
+  });
+
   it("renders empty profile state with Start rating skills CTA when member has zero saved skills", () => {
     render(
       <SkillsView

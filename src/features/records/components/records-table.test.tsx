@@ -80,13 +80,37 @@ describe("RecordsTable kind filter", () => {
     expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeNull();
   });
 
-  it("keeps the pending catalogue badge when the row is approved, or in the team view", () => {
+  it("omits pending catalogue badge when approval is waiting even in team view, and keeps it when approved (P1-5)", () => {
     const proposal = makeRecord({ id: "a1", certificateName: "New Cert", approval: "approved", certificateCatalogueStatus: "pending" });
-    const { unmount } = render(table("self", [proposal]));
+    const { unmount } = render(table("team", [proposal]));
     expect(screen.getByText("Awaiting admin approval")).toBeTruthy();
     unmount();
+
     render(table("team", [{ ...proposal, approval: "waiting" }]));
-    expect(screen.getByText("Awaiting admin approval")).toBeTruthy();
+    expect(screen.queryByText("Awaiting admin approval")).toBeNull();
+    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+  });
+
+  it("shows returned approval note under Returned badge with tooltip and omits null/blank notes (P1-5)", () => {
+    render(
+      table("self", [
+        makeRecord({ id: "ret-note", certificateName: "With Note", approval: "returned", approvalNote: "Missing scan" }),
+        makeRecord({ id: "ret-null", certificateName: "Null Note", approval: "returned", approvalNote: null }),
+        makeRecord({ id: "ret-blank", certificateName: "Blank Note", approval: "returned", approvalNote: "   " }),
+      ]),
+    );
+    const noteEl = screen.getByText("Missing scan");
+    expect(noteEl.className).toContain("truncate");
+    expect(noteEl.getAttribute("data-slot")).toBe("tooltip-trigger");
+
+    const rows = screen.getAllByRole("row").slice(1);
+    const nullStatusCell = within(rows[1]!).getAllByRole("cell")[1]!;
+    expect(nullStatusCell.textContent?.trim()).toBe("Returned");
+    expect(nullStatusCell.querySelector('[data-slot="tooltip-trigger"]')).toBeNull();
+
+    const blankStatusCell = within(rows[2]!).getAllByRole("cell")[1]!;
+    expect(blankStatusCell.textContent?.trim()).toBe("Returned");
+    expect(blankStatusCell.querySelector('[data-slot="tooltip-trigger"]')).toBeNull();
   });
 
   it("omits pending catalogue badge in Certificate cell, keeps subtitle 'Provider · Course certificate', and retains rejected badge", () => {

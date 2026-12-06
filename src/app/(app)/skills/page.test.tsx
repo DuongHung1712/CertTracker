@@ -300,4 +300,55 @@ describe("SkillsPage server component", () => {
     expect(html).toContain("Kubernetes");
     expect(html).not.toContain("TypeScript");
   });
+
+  it("keys SkillsView by targetMember.id so switching members resets local view state (P1-4)", async () => {
+    const viewer = { id: "u-mgr", email: "manager@example.com", role: "manager", memberId: "5eed0000-0000-0000-0000-00000000b004", toursSeen: [] };
+    const findSkillsViewKey = (node: unknown): string | null => {
+      if (!node || typeof node !== "object") return null;
+      const el = node as { type?: { name?: string }; key?: string | null; props?: { children?: unknown } };
+      if (el.type?.name === "SkillsView") return el.key ?? null;
+      const children = el.props?.children;
+      if (Array.isArray(children)) {
+        for (const child of children) {
+          const found = findSkillsViewKey(child);
+          if (found !== null) return found;
+        }
+      } else if (children) {
+        return findSkillsViewKey(children);
+      }
+      return null;
+    };
+
+    getCurrentUser.mockResolvedValueOnce(viewer);
+    loadSkillsWorkspace.mockResolvedValueOnce(WORKSPACE_OK);
+    const jsxA = await SkillsPage({ searchParams: Promise.resolve({ memberId: MEMBER_ID }) });
+
+    getCurrentUser.mockResolvedValueOnce(viewer);
+    loadSkillsWorkspace.mockResolvedValueOnce({
+      ...WORKSPACE_OK,
+      targetMember: { ...WORKSPACE_OK.targetMember, id: OTHER_ID, fullName: "Other Member" },
+    });
+    const jsxB = await SkillsPage({ searchParams: Promise.resolve({ memberId: OTHER_ID }) });
+
+    expect(findSkillsViewKey(jsxA)).toBe(MEMBER_ID);
+    expect(findSkillsViewKey(jsxB)).toBe(OTHER_ID);
+    expect(findSkillsViewKey(jsxA)).not.toBe(findSkillsViewKey(jsxB));
+  });
+
+  it("renders SectionError with PageHeader when loadSkillsWorkspace throws (P1-6)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    getCurrentUser.mockResolvedValueOnce({
+      id: "u-2",
+      email: "member@example.com",
+      role: "member",
+      memberId: MEMBER_ID,
+      toursSeen: [],
+    });
+    loadSkillsWorkspace.mockRejectedValueOnce(new Error("DB connection lost"));
+
+    const html = renderToStaticMarkup(await SkillsPage({ searchParams: Promise.resolve({}) }));
+
+    expect(html).toContain("My skills");
+    expect(html).toContain('Could not load &quot;Skills&quot;');
+  });
 });

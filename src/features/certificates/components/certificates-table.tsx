@@ -79,6 +79,8 @@ export function CertificatesTable({
   const [kindFilter, setKindFilter] = useState(ALL);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<CertificateRow | null>(null);
+  const [rejecting, setRejecting] = useState<CertificateRow | null>(null);
+  const [rejectPending, setRejectPending] = useState(false);
   const removal = useConfirmedDelete<CertificateRow>({
     remove: (certificate) => deleteCertificate({ id: certificate.id }),
     successMessage: (certificate) => `Deleted ${CERTIFICATE_KIND_NOUN[certificate.kind]} ${certificate.name}`,
@@ -165,16 +167,7 @@ export function CertificatesTable({
                   >
                     Approve
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={async () => {
-                      const res = await rejectCertificate({ id: row.id });
-                      if (!res.ok) {
-                        toast.error(res.error, { duration: Infinity });
-                      } else {
-                        toast.success(`Rejected ${row.name}`);
-                      }
-                    }}
-                  >
+                  <DropdownMenuItem variant="destructive" onClick={() => setRejecting(row)}>
                     Reject
                   </DropdownMenuItem>
                 </>
@@ -262,6 +255,25 @@ export function CertificatesTable({
             pendingLabel="Deleting…"
             pending={removal.pending}
             onConfirm={removal.confirm}
+          />
+          <ConfirmDialog
+            open={rejecting !== null}
+            onOpenChange={(open) => !open && setRejecting(null)}
+            title={`Reject ${rejecting?.name ?? "this proposal"}?`}
+            description="Members who already picked it keep their items, but it no longer counts. It cannot be undone here."
+            variant="destructive"
+            confirmLabel="Reject"
+            pendingLabel="Rejecting…"
+            pending={rejectPending}
+            onConfirm={async () => {
+              if (!rejecting) return;
+              setRejectPending(true);
+              const res = await rejectCertificate({ id: rejecting.id });
+              setRejectPending(false);
+              if (!res.ok) toast.error(res.error, { duration: Infinity });
+              else toast.success(`Rejected ${rejecting.name}`);
+              setRejecting(null);
+            }}
           />
         </>
       )}

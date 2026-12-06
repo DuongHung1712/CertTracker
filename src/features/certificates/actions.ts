@@ -43,7 +43,7 @@ export async function createCertificate(input: CertificateInput): Promise<Result
   const supabase = await createClient();
   const { error } = await supabase.from("certificates").insert(toRow(parsed.data));
   if (error) return err(mapPostgresError(error, { duplicate: duplicate(parsed.data) }));
-  revalidatePath("/courses");
+  for (const path of ["/courses", "/data-quality", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }
 
@@ -83,8 +83,7 @@ export async function updateCertificate(input: CertificateInput & { id: string }
   if (error) return err(mapPostgresError(error, { duplicate: duplicate(data) }));
   const guard = assertAffected(rows);
   if (guard) return guard;
-  revalidatePath("/courses");
-  revalidatePath("/records");
+  for (const path of ["/courses", "/records", "/data-quality", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }
 
@@ -96,7 +95,7 @@ export async function deleteCertificate(input: { id: string }): Promise<Result<n
   if (error) return err(mapPostgresError(error, { restricted: "Members already hold this. Delete their entries first." }));
   const guard = assertAffected(data);
   if (guard) return guard;
-  revalidatePath("/courses");
+  for (const path of ["/courses", "/data-quality", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }
 

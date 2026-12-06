@@ -112,6 +112,11 @@ export function SkillsView({
 
   const [category, setCategory] = React.useState<"all" | SkillCategory>("all");
   const [status, setStatus] = React.useState<SkillVerificationFilter>(initialStatus);
+  const [prevInitialStatus, setPrevInitialStatus] = React.useState(initialStatus);
+  if (initialStatus !== prevInitialStatus) {
+    setPrevInitialStatus(initialStatus);
+    setStatus(initialStatus);
+  }
   const [query, setQuery] = React.useState("");
   const [sortBy, setSortBy] = React.useState<SkillSortOption>("level-desc");
   const [viewMode, setViewMode] = React.useState<"grid" | "table">("table");

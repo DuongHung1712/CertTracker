@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { fieldLabel } from "../helpers";
 import { closeToursWhenShown } from "./test";
 import { adminApi, deleteAccount, markToursSeen } from "./accounts";
+import { openExportMenu } from "./export";
 import { signInAsSeedAdmin } from "./restore-seed";
 
 /**
@@ -103,10 +104,11 @@ export async function addOwnCertificateWithProof(page: Page) {
   await expect(dialog).toHaveCount(0);
 }
 
-/** Clicks an export link on /records and returns the downloaded file's bytes. */
-export async function downloadExport(page: Page, linkName: "Export CSV" | "Export Excel"): Promise<Buffer> {
+/** Opens the export menu on /records, clicks an item and returns the downloaded file's bytes. */
+export async function downloadExport(page: Page, itemName: "Export CSV" | "Export Excel"): Promise<Buffer> {
   await page.goto("/records");
-  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: linkName }).click()]);
+  await openExportMenu(page);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: itemName }).click()]);
   return readFile(await file.path());
 }
 
