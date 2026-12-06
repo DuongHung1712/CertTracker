@@ -210,46 +210,52 @@ test("H4/H5/H6/E5/E6/E8/A2/A4/A7/C3/R3/R4/R5/R6: Populated member dashboard UX, 
   // 2. Valid long-named cert (issued 10d ago -> ~1085d left)
   // 3. Waiting for approval course completion (tests A2 / R5 "See waiting items")
   // 4. Returned record (deletable by member, tests A4 Delete button + X2/X3)
-  const { error: recErr } = await admin.from("training_records").insert([
-    {
-      member_id: CHAU_ID,
-      certificate_id: AWS_CERT_ID,
-      course_id: AWS_CERT_ID,
-      status: "done",
-      progress: 100,
-      issued_date: isoDaysFromToday(-1075),
-      approval: "approved",
-      evidence_path: `${CHAU_ID}/qa-dummy-evidence.pdf`,
-    },
-    {
-      member_id: CHAU_ID,
-      certificate_id: longCert.id,
-      course_id: null,
-      status: "done",
-      progress: 100,
-      issued_date: isoDaysFromToday(-10),
-      approval: "approved",
-    },
-    {
-      member_id: CHAU_ID,
-      certificate_id: ML_COMPLETION_ID,
-      course_id: null,
-      status: "done",
-      progress: 100,
-      issued_date: isoDaysFromToday(-5),
-      approval: "waiting",
-    },
-    {
-      member_id: CHAU_ID,
-      certificate_id: NVIDIA_CERT_ID,
-      course_id: NVIDIA_CERT_ID,
-      status: "done",
-      progress: 100,
-      issued_date: isoDaysFromToday(-20),
-      approval: "returned",
-      approval_note: "Please upload clearer proof",
-    },
-  ]);
+  // The evidence_path CHECK wants `<member>/<record>/<digits>.<ext>`, so the record id is fixed up front.
+  const evidenceRecordId = crypto.randomUUID();
+  const { error: recErr } = await admin.from("training_records").insert(
+    // A bulk insert sends every key for every row, so each row needs its own id.
+    [
+      {
+        id: evidenceRecordId,
+        member_id: CHAU_ID,
+        certificate_id: AWS_CERT_ID,
+        course_id: AWS_CERT_ID,
+        status: "done",
+        progress: 100,
+        issued_date: isoDaysFromToday(-1075),
+        approval: "approved",
+        evidence_path: `${CHAU_ID}/${evidenceRecordId}/1700000000.pdf`,
+      },
+      {
+        member_id: CHAU_ID,
+        certificate_id: longCert.id,
+        course_id: null,
+        status: "done",
+        progress: 100,
+        issued_date: isoDaysFromToday(-10),
+        approval: "approved",
+      },
+      {
+        member_id: CHAU_ID,
+        certificate_id: ML_COMPLETION_ID,
+        course_id: null,
+        status: "done",
+        progress: 100,
+        issued_date: isoDaysFromToday(-5),
+        approval: "waiting",
+      },
+      {
+        member_id: CHAU_ID,
+        certificate_id: NVIDIA_CERT_ID,
+        course_id: NVIDIA_CERT_ID,
+        status: "done",
+        progress: 100,
+        issued_date: isoDaysFromToday(-20),
+        approval: "returned",
+        approval_note: "Please upload clearer proof",
+      },
+    ].map((row) => ({ id: crypto.randomUUID(), ...row })),
+  );
   if (recErr) throw new Error(`seed records: ${recErr.message}`);
 
   await page.setViewportSize({ width: 1440, height: 900 });
