@@ -1,7 +1,9 @@
 import { CircleCheck, CircleDashed, Hourglass, LoaderCircle, Undo2, type LucideIcon } from "lucide-react";
-import { RECORD_STATUS_LABEL, type RecordStatus } from "@/components/status/labels";
+import { APPROVAL_LABEL, CATALOGUE_STATUS_LABEL, RECORD_STATUS_LABEL, type RecordStatus } from "@/components/status/labels";
 import { Badge } from "@/components/ui/badge";
 import type { ApprovalState } from "@/features/records/kind";
+
+export { APPROVAL_LABEL, CATALOGUE_STATUS_LABEL };
 
 const ICON: Record<RecordStatus, LucideIcon> = {
   done: CircleCheck,
@@ -21,9 +23,9 @@ export function RecordStatusLabel({ status }: { status: RecordStatus }) {
 }
 
 const APPROVAL_BADGE = {
-  approved: { icon: CircleCheck, label: "Approved", variant: "outline" },
-  waiting: { icon: Hourglass, label: "Waiting for approval", variant: "secondary" },
-  returned: { icon: Undo2, label: "Returned", variant: "destructive" },
+  approved: { icon: CircleCheck, label: APPROVAL_LABEL.approved, variant: "outline" },
+  waiting: { icon: Hourglass, label: APPROVAL_LABEL.waiting, variant: "secondary" },
+  returned: { icon: Undo2, label: APPROVAL_LABEL.returned, variant: "destructive" },
 } as const;
 
 /** Next to Completed: explicit text plus icon (not colour alone) for all approval states. */
@@ -49,7 +51,7 @@ export function CatalogueStatusBadge({ status }: { status?: "approved" | "pendin
         className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm text-caption"
       >
         <Hourglass aria-hidden className="size-3" />
-        Awaiting admin approval
+        {CATALOGUE_STATUS_LABEL.pending}
       </Badge>
     );
   }
@@ -60,7 +62,7 @@ export function CatalogueStatusBadge({ status }: { status?: "approved" | "pendin
       className="inline-flex items-center gap-1 whitespace-nowrap rounded-sm text-caption"
     >
       <Undo2 aria-hidden className="size-3" />
-      Rejected
+      {CATALOGUE_STATUS_LABEL.rejected}
     </Badge>
   );
 }

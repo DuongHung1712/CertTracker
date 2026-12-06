@@ -120,4 +120,38 @@ describe("CertificatesTable reject confirmation (P1-8)", () => {
     expect(toast.success).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
+
+  it("offers All statuses / Awaiting admin approval / Approved / Rejected and filters Rejected rows (P1-9)", async () => {
+    const rejectedCert: CertificateRow = {
+      ...examCert,
+      id: "00000000-0000-0000-0000-0000000000e4",
+      name: "Rejected AWS Cert",
+      catalogueStatus: "rejected",
+    };
+    render(
+      <CertificatesTable
+        certificates={[examCert, pendingCert, rejectedCert]}
+        certTypes={[{ id: "t1", name: "Cloud" }]}
+        providers={[{ id: "p1", name: "AWS" }]}
+        courses={[]}
+        hasCourses
+        canManage
+      />,
+    );
+
+    const statusTrigger = document.getElementById("catalogue-cert-status-filter") as HTMLElement;
+    await userEvent.click(statusTrigger);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "All statuses",
+      "Awaiting admin approval",
+      "Approved",
+      "Rejected",
+    ]);
+
+    await userEvent.click(screen.getByRole("option", { name: "Rejected" }));
+    expect(screen.getByText("Rejected AWS Cert")).toBeTruthy();
+    expect(screen.queryByText("AWS SAA")).toBeNull();
+    expect(screen.queryByText("Proposed AWS Cert")).toBeNull();
+  });
 });

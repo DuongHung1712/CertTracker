@@ -43,7 +43,7 @@ const APPROVAL_FILTER_LABEL: Record<ApprovalState, string> = {
 };
 
 const ALL = "all";
-const ADD_HINT = "Passed an exam or finished a course? Add the certificate with its proof.";
+const ADD_HINT = "Passed an exam or finished a course? Add the certificate with its evidence.";
 /** Team filter value for rows without a team (`teamId === null`). */
 const NO_TEAM = "__no_team__";
 
@@ -423,7 +423,7 @@ export function RecordsTable({
                   <DropdownMenuItem onClick={() => void approve(record)}>
                     Approve{" "}
                     {!record.hasEvidence && !record.certificateUrl && (
-                      <span className="ml-auto text-caption text-muted-foreground">No proof</span>
+                      <span className="ml-auto text-caption text-muted-foreground">No evidence</span>
                     )}
                   </DropdownMenuItem>
                 )}

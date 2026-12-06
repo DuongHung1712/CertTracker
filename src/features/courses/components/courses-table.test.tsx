@@ -52,4 +52,28 @@ describe("CoursesTable proposals (decision #72)", () => {
     expect(toast.success).toHaveBeenCalledWith("Rejected My Coursera ML");
     await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
   });
+
+  it("offers All statuses / Awaiting admin approval / Approved / Rejected and filters Rejected rows (P1-9)", async () => {
+    const courses = [
+      { ...course, id: "00000000-0000-0000-0000-0000000000c1", name: "Pending Course", catalogueStatus: "pending" as const },
+      { ...course, id: "00000000-0000-0000-0000-0000000000c2", name: "Approved Course", catalogueStatus: "approved" as const },
+      { ...course, id: "00000000-0000-0000-0000-0000000000c3", name: "Rejected Course", catalogueStatus: "rejected" as const },
+    ];
+    render(<CoursesTable courses={courses} providers={[]} certTypes={[]} canManage />);
+
+    const statusTrigger = document.getElementById("catalogue-course-status-filter") as HTMLElement;
+    await userEvent.click(statusTrigger);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "All statuses",
+      "Awaiting admin approval",
+      "Approved",
+      "Rejected",
+    ]);
+
+    await userEvent.click(screen.getByRole("option", { name: "Rejected" }));
+    expect(screen.getByText("Rejected Course")).toBeTruthy();
+    expect(screen.queryByText("Pending Course")).toBeNull();
+    expect(screen.queryByText("Approved Course")).toBeNull();
+  });
 });

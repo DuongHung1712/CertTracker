@@ -55,7 +55,7 @@ describe("RecordsTable kind filter", () => {
     const addButton = screen.getByRole("button", { name: "Add certificate" });
     expect(addButton).toBeTruthy();
     expect(addButton.getAttribute("data-tour")).toBe("add-certificate");
-    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeNull();
+    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeNull();
   });
 
   it("self mode: uses compact w-fit scrollable sub-tabs without wrapping", () => {
@@ -70,14 +70,14 @@ describe("RecordsTable kind filter", () => {
 
   it("self mode: shows ADD_HINT only when records is empty, not when filters match nothing", async () => {
     const view = render(table("self", []));
-    expect(screen.getByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeTruthy();
+    expect(screen.getByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeTruthy();
     expect(screen.getByText("Nothing added yet")).toBeTruthy();
     view.unmount();
 
     render(table("self"));
     await userEvent.type(screen.getByRole("searchbox"), "no-such-cert-xyz");
     expect(screen.getByText("Nothing found")).toBeTruthy();
-    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeNull();
+    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeNull();
   });
 
   it("omits pending catalogue badge when approval is waiting even in team view, and keeps it when approved (P1-5)", () => {
@@ -289,7 +289,7 @@ describe("RecordsTable approval", () => {
 
   it("offers Approve and Return on another member's waiting item, Approve only on a returned one, nothing on approved", async () => {
     view({ canReview: true });
-    expect(await menuOf(/Actions for Other Member · Waiting Exam/)).toEqual(expect.arrayContaining(["Approve No proof", "Return"]));
+    expect(await menuOf(/Actions for Other Member · Waiting Exam/)).toEqual(expect.arrayContaining(["Approve No evidence", "Return"]));
     await userEvent.keyboard("{Escape}");
     const returned = await menuOf(/Actions for Other Member · Returned Exam/);
     expect(returned.join("|")).toContain("Approve");

@@ -36,11 +36,12 @@ describe("Skills UI component polish (P2–P3)", () => {
     );
 
     expect(screen.getByRole("columnheader", { name: "Exp." })).toBeDefined();
+    expect(screen.getByRole("columnheader", { name: "Evidence" })).toBeDefined();
     expect(screen.getByText("2.5y")).toBeDefined();
     expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("renders + Add proof CTA for rated skills without proof and hides it for level 0 or read-only views", async () => {
+  it("renders + Add evidence CTA for rated skills without evidence and hides it for level 0 or read-only views", async () => {
     const user = userEvent.setup();
     const onAssess = vi.fn();
     const level4NoProof: Skill = { ...BASE_SKILL, id: "s-l4", name: "Terraform", currentLevel: 4 };
@@ -63,17 +64,17 @@ describe("Skills UI component polish (P2–P3)", () => {
       />,
     );
 
-    const addTerraform = screen.getByRole("button", { name: "Add proof for Terraform" });
+    const addTerraform = screen.getByRole("button", { name: "Add evidence for Terraform" });
     expect(addTerraform.className).toContain("text-primary");
     await user.click(addTerraform);
     expect(onAssess).toHaveBeenCalledWith(level4NoProof);
 
-    const addK8s = screen.getByRole("button", { name: "Add proof for Kubernetes" });
+    const addK8s = screen.getByRole("button", { name: "Add evidence for Kubernetes" });
     expect(addK8s.className).toContain("text-primary");
 
-    expect(screen.queryByRole("button", { name: "Add proof for Rust" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add evidence for Rust" })).toBeNull();
 
-    // E4: Read-only hides + Add proof and Edit
+    // E4: Read-only hides + Add evidence and Edit
     rerender(
       <SkillTable
         skills={[level4NoProof]}
@@ -83,11 +84,11 @@ describe("Skills UI component polish (P2–P3)", () => {
         onQuickRate={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("button", { name: /Add proof/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Add evidence/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
   });
 
-  it("shows +n attachment count badge and distinct aria-labels for proof and external link", () => {
+  it("shows +n attachment count badge and distinct aria-labels for evidence and external link", () => {
     const multiProof: Skill = {
       ...BASE_SKILL,
       certifiedProof: {
@@ -114,8 +115,8 @@ describe("Skills UI component polish (P2–P3)", () => {
     expect(badge.getAttribute("title")).toBe("2 more attachments");
     expect(screen.queryByText("+more")).toBeNull();
 
-    const proofBtn = screen.getByRole("button", { name: /View proof for Cloud Architecture/ });
-    const externalLink = screen.getByRole("link", { name: "Open external proof for Cloud Architecture & AWS Services" });
+    const proofBtn = screen.getByRole("button", { name: /View evidence for Cloud Architecture/ });
+    const externalLink = screen.getByRole("link", { name: "Open external evidence for Cloud Architecture & AWS Services" });
     expect(proofBtn.getAttribute("aria-label")).not.toBe(externalLink.getAttribute("aria-label"));
   });
 

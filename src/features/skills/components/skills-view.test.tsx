@@ -105,7 +105,7 @@ function makeWorkspace(overrides: Partial<Extract<SkillsWorkspaceData, { status:
       roleName: "Senior Software Engineer",
       teamName: "Team Cloud",
       experienceLevel: "4 years of experience",
-      description: "4 years of experience. Rate skills from 0 to 5 and keep certificates linked for verified status.",
+      description: "4 years of experience. Rate skills from 0 to 5 and keep certificates linked for certified status.",
     },
     profileSkills,
     catalogSkills,
@@ -161,7 +161,7 @@ describe("SkillsView", () => {
             roleName: null,
             teamName: "Cloud",
             experienceLevel: "4 years of experience",
-            description: "Rate each skill from 0 to 5 and attach proof.",
+            description: "Rate each skill from 0 to 5 and attach evidence.",
           },
         })}
       />,
@@ -177,7 +177,7 @@ describe("SkillsView", () => {
             roleName: null,
             teamName: "",
             experienceLevel: "4 years of experience",
-            description: "Rate each skill from 0 to 5 and attach proof.",
+            description: "Rate each skill from 0 to 5 and attach evidence.",
           },
           catalogSkills: [],
           profileSkills: [],
@@ -625,7 +625,7 @@ describe("SkillsView", () => {
     }
   });
 
-  it("ensures KPI filter, skill name, View proof, and View uploaded evidence targets have min-h-6 min-w-6 (TC-06)", async () => {
+  it("ensures KPI filter, skill name, View evidence, and View uploaded evidence targets have min-h-6 min-w-6 (TC-06)", async () => {
     const user = userEvent.setup();
     const skillWithFile: Skill = {
       ...SKILL_AWS,
@@ -643,14 +643,14 @@ describe("SkillsView", () => {
     expect(screen.queryByRole("button", { name: /^Average level:/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Level 4 or higher:/ })).toBeNull();
 
-    // Skill name button and View proof button in table
+    // Skill name button and View evidence button in table
     const skillNameBtn = screen.getByRole("button", { name: skillWithFile.name });
     expect(skillNameBtn.className).toContain("min-h-6");
     expect(skillNameBtn.className).toContain("min-w-6");
 
-    const viewProofBtn = screen.getByRole("button", { name: new RegExp(`^View proof for ${skillWithFile.name}`) });
-    expect(viewProofBtn.className).toContain("min-h-6");
-    expect(viewProofBtn.className).toContain("min-w-6");
+    const viewEvidenceBtn = screen.getByRole("button", { name: new RegExp(`^View evidence for ${skillWithFile.name}`) });
+    expect(viewEvidenceBtn.className).toContain("min-h-6");
+    expect(viewEvidenceBtn.className).toContain("min-w-6");
 
     // Open Edit assessment dialog and verify "View uploaded evidence" link has min-h-6 min-w-6
     const row = skillNameBtn.closest("tr")!;

@@ -66,7 +66,6 @@ const JARGON = [
   "headcount",
   "Learners",
   "learners",
-  "Upload proof",
   "Recorded credentials",
   "Course completion",
   "course completion",
@@ -124,5 +123,24 @@ describe("[copy] plain-English interface", () => {
         visible(p) && /\b(?:please|(?:can|don|doesn|won|isn|aren|didn|couldn|shouldn|wouldn)'t)\b/i.test(p.text),
       ),
     ).toEqual([]);
+  });
+
+  it('uses "evidence", never "proof"', () => {
+    const isProof = (text: string) => /\bproofs?\b/i.test(text);
+    // EC-1 self-check: catches "Upload proof" and "proofs", ignores camelCase identifiers like certifiedProof.
+    expect(isProof("Upload proof")).toBe(true);
+    expect(isProof("4 pending proofs")).toBe(true);
+    expect(isProof("certifiedProof")).toBe(false);
+    expect(offenders((p) => isProof(p.text))).toEqual([]);
+  });
+
+  it('uses "certified", never "verified" in user-visible prose (decision #76)', () => {
+    const isDisallowedVerified = (text: string) =>
+      /\s/.test(text.trim()) && /\bverified\b/i.test(text) && !/verification page/i.test(text);
+    // EC-2 self-check: ignores single-token CSS/code values and the "verification page" exception.
+    expect(isDisallowedVerified("for verified status")).toBe(true);
+    expect(isDisallowedVerified("vault-verified")).toBe(false);
+    expect(isDisallowedVerified("Add the link to the certificate or verification page.")).toBe(false);
+    expect(offenders((p) => isDisallowedVerified(p.text))).toEqual([]);
   });
 });

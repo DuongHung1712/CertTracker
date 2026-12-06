@@ -60,7 +60,7 @@ const WORKSPACE_OK: Extract<SkillsWorkspaceData, { status: "ok" }> = {
     roleName: "Senior Software Engineer",
     teamName: "Team Cloud",
     experienceLevel: "4 years of experience",
-    description: "4 years of experience. Rate skills from 0 to 5 and keep certificates linked for verified status.",
+    description: "4 years of experience. Rate skills from 0 to 5 and keep certificates linked for certified status.",
   },
   profileSkills: [],
   catalogSkills: [],
@@ -162,7 +162,7 @@ describe("SkillsPage server component", () => {
       targetMemberId: null,
     });
     expect(html).toContain("My skills");
-    expect(html).toContain("Rate each skill from 0 to 5 and attach proof.");
+    expect(html).toContain("Rate each skill from 0 to 5 and attach evidence.");
     expect(html).toContain("Senior Software Engineer");
     expect(html).toContain("No skills rated yet");
     expect(html).toContain("Start rating skills");
@@ -191,6 +191,7 @@ describe("SkillsPage server component", () => {
       targetMemberId: MEMBER_ID,
     });
     expect(html).toContain("Skills · Le Minh Chau");
+    expect(html).toContain("Review ratings, certified skills, and Level 5 requests.");
     expect(html).toContain("Back to Members");
     // The tour teaches rating one's own skills, not reviewing someone else's.
     expect(html).not.toContain("data-test-tour");

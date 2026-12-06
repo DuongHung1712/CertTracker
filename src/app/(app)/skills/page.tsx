@@ -152,7 +152,7 @@ export default async function SkillsPage({
         description={
           workspace.isOwnProfile
             ? SKILLS_DESCRIPTION
-            : "Review ratings, verified certificates, and Level 5 requests."
+            : "Review ratings, certified skills, and Level 5 requests."
         }
         actions={ownTour ? <TourReplayButton href="/skills?tour=1" label="Skills page tour" target="skills-tour" /> : undefined}
       />

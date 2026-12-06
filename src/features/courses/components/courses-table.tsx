@@ -14,7 +14,7 @@ import { FilterBar } from "@/components/data/filter-bar";
 import { rowActionsColumn } from "@/components/data/row-actions-column";
 import { useConfirmedDelete } from "@/components/data/use-confirmed-delete";
 import { OptionSelect, type SelectOption } from "@/components/option-select";
-import { CatalogueStatusBadge } from "@/components/status/record-status";
+import { CATALOGUE_STATUS_LABEL, CatalogueStatusBadge } from "@/components/status/record-status";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -27,8 +27,9 @@ import { foldText } from "@/lib/text";
 const ALL = "all";
 const STATUS_FILTER: SelectOption[] = [
   { id: ALL, name: "All statuses" },
-  { id: "pending", name: "Waiting for approval" },
-  { id: "approved", name: "Approved" },
+  { id: "pending", name: CATALOGUE_STATUS_LABEL.pending },
+  { id: "approved", name: CATALOGUE_STATUS_LABEL.approved },
+  { id: "rejected", name: CATALOGUE_STATUS_LABEL.rejected },
 ];
 
 type Course = {

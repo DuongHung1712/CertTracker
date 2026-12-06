@@ -299,7 +299,7 @@ describe("AdminDashboardView: Needs attention", () => {
     });
     const attention = region(html, "Needs attention");
     expect(textOf(attention)).toContain("Catalogue proposals");
-    expect(textOf(attention)).toContain("2 proposals waiting for approval");
+    expect(textOf(attention)).toContain("2 proposals awaiting admin approval");
     expect(textOf(attention)).toContain("1 issue to check");
     expect(attention).toContain('href="/data-quality?type=proposals"');
   });

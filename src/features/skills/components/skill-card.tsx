@@ -114,14 +114,14 @@ export function SkillCard({
               type="button"
               variant="ghost"
               size="sm"
-              aria-label={`Add proof for ${skill.name}`}
+              aria-label={`Add evidence for ${skill.name}`}
               onClick={() => onAssess(skill)}
               className={cn(
                 "h-6 w-fit px-1.5 text-caption",
                 emphasizeAddProof ? "text-primary hover:text-primary" : "text-muted-foreground",
               )}
             >
-              + Add proof
+              + Add evidence
             </Button>
           ) : null}
           <span>
