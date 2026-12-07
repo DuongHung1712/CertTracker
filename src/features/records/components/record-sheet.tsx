@@ -438,7 +438,7 @@ export function RecordSheet({
     ? []
     : [
         ...(!fixedMemberId && !memberId ? [{ label: "Member", fieldId: "record-member" }] : []),
-        ...(!certificateId && !aiRead ? [{ label: kind === "exam" ? "Certificate" : "Course certificate", fieldId: "record-certificate" }] : []),
+        ...(!certificateId && !aiRead ? [{ label: kind === "exam" ? "Certificate" : "Course completion", fieldId: "record-certificate" }] : []),
         ...(!formIssuedDate ? [{ label: issuedDateLabel(kind), fieldId: "record-issued" }] : []),
       ];
 
@@ -612,7 +612,7 @@ export function RecordSheet({
 
           <p className="text-caption text-muted-foreground">
             {isCompletion
-              ? "This course certificate is already on this list."
+              ? "This course completion is already on this list."
               : duplicate.issuedDate
                 ? `Already added on ${formatDate(duplicate.issuedDate)}.`
                 : "Already added on this list."}{" "}
@@ -841,7 +841,7 @@ export function RecordSheet({
               <div className="flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1.5 text-caption mt-1">
                 <span className="flex items-center gap-1.5 text-foreground">
                   <Sparkles className="size-3.5 text-primary shrink-0" aria-hidden="true" />
-                  Document was detected as a {aiSuggestion.kind === "exam" ? "certificate" : "course certificate"}.
+                  Document was detected as a {aiSuggestion.kind === "exam" ? "certificate" : "course completion"}.
                 </span>
                 <Button
                   type="button"
@@ -883,7 +883,7 @@ export function RecordSheet({
           )}
           <Field data-tour="record-certificate">
             <FieldLabel htmlFor="record-certificate">
-              {kind === "exam" ? "Certificate" : "Course certificate"}
+              {kind === "exam" ? "Certificate" : "Course completion"}
               <RequiredMark />
               {aiMark("certificateId")}
             </FieldLabel>
@@ -896,12 +896,12 @@ export function RecordSheet({
               }}
               options={kindCertificates}
               className={aiFieldBorder("certificateId")}
-              placeholder={isUnmatchedAi ? "Choose from catalogue" : kind === "exam" ? "Choose a certificate" : "Choose a course certificate"}
-              emptyText={kind === "exam" ? "No certificates found" : "No course certificates found"}
+              placeholder={isUnmatchedAi ? "Choose from catalogue" : kind === "exam" ? "Choose a certificate" : "Choose a course completion"}
+              emptyText={kind === "exam" ? "No certificates found" : "No course completions found"}
               emptyAction={
                 canPropose
                   ? {
-                      label: kind === "exam" ? "Propose a new certificate" : "Propose a new course certificate",
+                      label: kind === "exam" ? "Propose a new certificate" : "Propose a new course completion",
                       onClick: (query) => handleOpenPropose(query),
                     }
                   : undefined
@@ -945,7 +945,7 @@ export function RecordSheet({
                       className="h-auto p-0 text-caption font-medium text-primary underline underline-offset-2"
                       onClick={() => handleOpenPropose()}
                     >
-                      + {kind === "exam" ? "Propose a new certificate" : "Propose a new course certificate"}
+                      + {kind === "exam" ? "Propose a new certificate" : "Propose a new course completion"}
                     </Button>
                   </span>
                 ) : (
@@ -953,7 +953,7 @@ export function RecordSheet({
                 )}
               </FieldDescription>
             )}
-            <FieldError errors={[errors.certificateId && kind === "completion" ? { ...errors.certificateId, message: "Choose a course certificate" } : errors.certificateId]} />
+            <FieldError errors={[errors.certificateId && kind === "completion" ? { ...errors.certificateId, message: "Choose a course completion" } : errors.certificateId]} />
           </Field>
           <Field data-tour="record-issued">
             <Controller
@@ -983,7 +983,7 @@ export function RecordSheet({
           </Field>
           <Field data-tour="record-url">
             <FieldLabel htmlFor="record-url">
-              {kind === "exam" ? "Certificate link" : "Course certificate link"}
+              {kind === "exam" ? "Certificate link" : "Course completion link"}
               {aiMark("certificateUrl")}
             </FieldLabel>
             <Input

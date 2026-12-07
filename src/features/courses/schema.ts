@@ -28,7 +28,7 @@ export const courseFields = z.object({
   name: z.string().trim().min(1, "Enter the course name"),
   // z.guid(), not .uuid(): see the comment on `idSchema` above.
   providerId: z.guid("Provider is required"),
-  /** The exam certificate this course prepares for; the database refuses a completion. */
+  /** The certificate this course prepares for; the database refuses a completion. */
   preparesForId: emptyToNull(z.guid("Invalid data")),
   refundable: z.boolean().default(false),
   cost: emptyToNull(z.coerce.number().nonnegative("Cost cannot be negative")),
@@ -68,5 +68,5 @@ export type CourseInput = z.infer<typeof courseSchema>;
 /** Body of the delete dialog: a course that grants a completion cannot be deleted, so the dialog says which one. */
 export const courseDeleteDescription = (grantsCompletionName: string | null): string =>
   grantsCompletionName
-    ? `This course grants the course certificate ${grantsCompletionName}. Delete or change that course certificate first.`
+    ? `This course grants the course completion ${grantsCompletionName}. Delete or change that course completion first.`
     : "Where members used it as their course studied, it is cleared. This cannot be undone.";

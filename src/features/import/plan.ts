@@ -36,7 +36,7 @@ export type ImportLookups = {
   certificates: {
     id: string; name: string; providerId: string | null; certTypeId: string | null; validityMonths: number | null;
     cost: number | null; costCurrency: Currency | null; estHours: number | null;
-    /** A course certificate's granting course (certificates.course_id); absent or null for an exam. */
+    /** A course completion's granting course (certificates.course_id); absent or null for an exam. */
     grantsCourseId?: string | null;
   }[];
   /** Courses a record can name as the course studied; "grantsId" is the completion a course grants. */
@@ -612,7 +612,7 @@ function planRow(ctx: PlanContext, table: ImportTable, source: ImportTable["rows
 
   if (kind === "learning") {
     let course = resolveLearningCourse(ctx, cells, issues);
-    // A course certificate is never an exam target: the item follows the course that grants it (decision #72).
+    // A course completion is never an exam target: the item follows the course that grants it (decision #72).
     const grantingCourse =
       certificate.ref !== null && hasId(certificate.ref) ? ctx.grantsCourseByCertificate.get(certificate.ref.id) : undefined;
     const targetRef = grantingCourse ? null : certificate.ref;

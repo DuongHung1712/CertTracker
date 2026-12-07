@@ -160,7 +160,7 @@ export function LearningTable({
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
                 <span className="truncate">
-                  {!item.courseName ? "Self-study" : isExam ? `with ${item.courseName} · ${provider}` : `${provider} · course certificate`}
+                  {!item.courseName ? "Self-study" : isExam ? `with ${item.courseName} · ${provider}` : `${provider} · course completion`}
                 </span>
                 <CatalogueStatusBadge status={item.courseCatalogueStatus} />
               </span>

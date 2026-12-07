@@ -125,10 +125,10 @@ const VIEW_ALL_HREF: Record<MemberTab, string> = {
   in_progress: "/me?tab=learning&status=in_progress",
 };
 
-/** "2 exam certificates, 1 course certificate": the two kinds are counted apart, never as one "certificates". */
+/** "2 certificates, 1 course completion": the two kinds are counted apart, never as one "certificates". */
 function learningSummary(records: RecordRow[]): string {
   const { exam, completion } = kindCounts(records);
-  return `${pluralize(exam, "exam certificate")}, ${pluralize(completion, "course certificate")}`;
+  return `${pluralize(exam, "certificate")}, ${pluralize(completion, "course completion")}`;
 }
 
 export function MemberCertificatesList({

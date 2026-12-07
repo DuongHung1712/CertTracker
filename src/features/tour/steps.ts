@@ -92,7 +92,7 @@ export function myLearningTourSteps(aiReaderEnabled: boolean): TourStep[] {
     {
       selector: '[data-tour="tab-certificates"]',
       title: "Your certificates",
-      description: "Exams passed and course certificates, with their approval status.",
+      description: "Exams passed and course completions, with their approval status.",
     },
     {
       selector: '[data-tour="add-certificate"]',
@@ -170,7 +170,7 @@ export function addCertificateTourSteps(
     {
       selector: '[data-tour="record-issued"]',
       title: "When you got it",
-      description: "The day you passed the exam, or the day a course certificate was issued. An exam's expiry is worked out from it.",
+      description: "The day you passed the exam, or the day a course completion was issued. An exam's expiry is worked out from it.",
     },
     {
       selector: '[data-tour="record-url"]',

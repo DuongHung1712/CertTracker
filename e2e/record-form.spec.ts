@@ -193,6 +193,6 @@ test("editing a record shows its kind as text, not switchable tabs", async ({ pa
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel(fieldLabel("Certificate"))).toBeVisible();
   await expect(dialog.getByRole("tab")).toHaveCount(0);
-  await expect(dialog.getByText("Exam certificate", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Certificate", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
 });

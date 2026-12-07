@@ -48,7 +48,7 @@ describe("SubmitCertificate", () => {
 
   it("asks which certificate when the item has both a course and an exam", async () => {
     show(row({ courseId: "k1", targetCertificateId: "e1" }));
-    await userEvent.click(screen.getByRole("button", { name: "Course certificate" }));
+    await userEvent.click(screen.getByRole("button", { name: "Course completion" }));
     expect(screen.getByRole("button", { name: /fake save cc1/ })).toBeTruthy();
   });
 
@@ -68,6 +68,6 @@ describe("SubmitCertificate", () => {
       <SubmitCertificate row={row({ courseId: "k2", courseName: "My Coursera ML" })} onClose={() => {}} certificateOptions={[]} completionByCourse={COMPLETIONS} mode="team" viewerMemberId={null} />,
     );
     expect(screen.queryByText("propose My Coursera ML")).toBeNull();
-    expect(screen.getByText("Course certificate missing")).toBeTruthy();
+    expect(screen.getByText("Course completion missing")).toBeTruthy();
   });
 });
