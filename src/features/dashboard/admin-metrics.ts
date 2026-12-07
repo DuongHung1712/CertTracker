@@ -6,7 +6,7 @@ import { pluralize } from "@/lib/plural";
 /** Most certificate rows Needs attention lists; the data quality row comes after them. */
 export const ADMIN_ATTENTION_LIMIT = 10;
 
-// Exam certificates only: a completion never expires, even when its certificate carries a validity.
+// Certificates only: a completion never expires, even when its certificate carries a validity.
 const isAdminExpired = (r: RecordRow): boolean =>
   isExam(r) && isApprovedDone(r) && r.daysToExpiry !== null && r.daysToExpiry < 0;
 

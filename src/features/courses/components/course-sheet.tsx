@@ -45,7 +45,7 @@ export function CourseSheet({
     estHours: null,
     url: null,
     refundConditions: null,
-    // Owner 2026-11-20: a course normally ends in a course certificate (unless no certificate types exist yet).
+    // Owner 2026-11-20: a course normally ends in a course completion (unless no certificate types exist yet).
     grantsCompletion: certTypes.length > 0,
     completionCertTypeId: "",
     completionUrl: null,
@@ -78,7 +78,7 @@ export function CourseSheet({
       return;
     }
     toast.success(
-      editing ? `Saved course ${values.name}` : grants ? `Added course ${values.name} and its course certificate` : `Added course ${values.name}`,
+      editing ? `Saved course ${values.name}` : grants ? `Added course ${values.name} and its course completion` : `Added course ${values.name}`,
     );
     onOpenChange(false);
     form.reset(empty);
@@ -230,7 +230,7 @@ export function CourseSheet({
       </Field>
       {editing?.grantsCertificateName && (
         <p className="text-body text-muted-foreground">
-          Grants the course certificate{" "}
+          Grants the course completion{" "}
           <Link
             href={`/courses?search=${encodeURIComponent(editing.grantsCertificateName)}`}
             onClick={() => onOpenChange(false)}
@@ -243,7 +243,7 @@ export function CourseSheet({
       {!editing && (
         <>
           <Field orientation="horizontal">
-            <FieldLabel htmlFor="course-grants-completion">This course grants a course certificate</FieldLabel>
+            <FieldLabel htmlFor="course-grants-completion">This course grants a course completion</FieldLabel>
             <Controller
               control={form.control}
               name="grantsCompletion"
@@ -268,7 +268,7 @@ export function CourseSheet({
           {grantsCompletion && (
             <>
               <Field>
-                <FieldLabel htmlFor="completion-name">Course certificate name</FieldLabel>
+                <FieldLabel htmlFor="completion-name">Course completion name</FieldLabel>
                 <Input
                   id="completion-name"
                   className="h-9"
@@ -281,7 +281,7 @@ export function CourseSheet({
               </Field>
               <Field>
                 <FieldLabel htmlFor="completion-type">
-                  Course certificate type <RequiredMark />
+                  Course completion type <RequiredMark />
                 </FieldLabel>
                 <Controller
                   control={form.control}
@@ -300,7 +300,7 @@ export function CourseSheet({
                 <FieldError errors={[form.formState.errors.completionCertTypeId]} />
               </Field>
               <Field>
-                <FieldLabel htmlFor="completion-url">Course certificate link</FieldLabel>
+                <FieldLabel htmlFor="completion-url">Course completion link</FieldLabel>
                 <Input
                   id="completion-url"
                   type="url"

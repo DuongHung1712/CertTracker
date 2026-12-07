@@ -687,8 +687,8 @@ export function RecordsTable({
               title="Nothing added yet"
               description={
                 isTeam
-                  ? "Add a member's exam certificate or course certificate."
-                  : "Add an exam certificate or course certificate you hold."
+                  ? "Add a member's certificate or course completion."
+                  : "Add a certificate or course completion you hold."
               }
             />
           ) : (

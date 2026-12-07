@@ -22,7 +22,7 @@ export class FakeGateway implements AiGateway {
       result: {
         kind: "exam",
         certificateId,
-        certificateName: first?.name ?? "Sample Exam Certificate",
+        certificateName: first?.name ?? "Sample Certificate",
         provider: first?.provider ?? "Sample Provider",
         issuedDate: "2026-03-14",
         validUntil: "2029-03-14",

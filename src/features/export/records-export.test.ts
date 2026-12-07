@@ -134,7 +134,7 @@ describe("records export", () => {
     expect(headers.slice(headers.indexOf("Team"), headers.indexOf("Team") + 3)).toEqual(["Team", "Career role", "YoE"]);
     const lines = recordsToCsv(ROWS).split(CRLF);
     expect(lines[1]).toContain("Team Cloud,Senior Engineer,3.5,AWS SAA");
-    expect(lines[3]).toContain("Team Cloud,,,Azure AZ-900,Exam");
+    expect(lines[3]).toContain("Team Cloud,,,Azure AZ-900,Certificate");
   });
 
   it("orders the certificate and course columns as in spec 6.4", () => {
@@ -150,8 +150,8 @@ describe("records export", () => {
   it("writes the kind and the course studied, with the cost of that course", () => {
     const studied = { ...ROWS[0]!, certificateKind: "completion" as const, courseName: "ML Specialization" };
     const lines = recordsToCsv([studied, ROWS[1]!]).split(CRLF);
-    expect(lines[1]).toContain("AWS SAA,Course certificate,AWS,Cloud,36,ML Specialization,150,USD,40,");
-    expect(lines[2]).toContain("GCP ACE,Exam,Google,,,,3500000,VND,,");
+    expect(lines[1]).toContain("AWS SAA,Course completion,AWS,Cloud,36,ML Specialization,150,USD,40,");
+    expect(lines[2]).toContain("GCP ACE,Certificate,Google,,,,3500000,VND,,");
   });
 
   it("re-imports the cost columns without a single warning or error", () => {

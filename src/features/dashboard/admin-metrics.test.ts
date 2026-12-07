@@ -180,7 +180,7 @@ describe("a course completion that carries a validity never needs attention", ()
   });
 });
 
-describe("admin metrics: only Approved exam certificates count", () => {
+describe("admin metrics: only Approved certificates count", () => {
   const waiting = { approval: "waiting", status: "done" } as const;
   const returned = { approval: "returned", approvalNote: "Wrong date", status: "done" } as const;
   it("keeps Waiting and Returned items out of Needs attention and its count", () => {

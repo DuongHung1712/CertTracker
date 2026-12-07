@@ -54,7 +54,7 @@ const waitingTile = (page: Page) => section(page, "Overview").getByRole("link", 
 test("admin sees four org-wide tiles, Needs attention, the Explorer and a collapsed ranking", async ({ page }) => {
   await signIn(page, "admin@certtracker.test");
 
-  // The seed holds one valid exam certificate that expires in ~25 days.
+  // The seed holds one valid certificate that expires in ~25 days.
   await expect(waitingTile(page)).toHaveAttribute("href", "/records?approval=waiting");
   await expect(summaryValue(page, "Valid certificates")).toHaveText("1");
   await expect(summaryValue(page, "Expiring in 60 days")).toHaveText("1");
@@ -173,7 +173,7 @@ test("member sees anonymous aggregates only", async ({ page }) => {
   // The certificates list holds results only (decision #72): the planned AWS exam is a learning item, not listed here.
   const certSection = page.getByRole("region", { name: "My certificates" });
   await expect(certSection).toBeVisible();
-  await expect(certSection.getByText("0 exam certificates, 0 course certificates for Lê Minh Châu")).toBeVisible();
+  await expect(certSection.getByText("0 certificates, 0 course completions for Lê Minh Châu")).toBeVisible();
   await expect(certSection.getByRole("button", { name: "Add your first certificate" })).toBeVisible();
   await expect(certSection.getByRole("heading", { name: AWS })).toHaveCount(0);
 

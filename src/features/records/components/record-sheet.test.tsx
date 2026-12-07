@@ -38,9 +38,9 @@ const certificateInput = (name: RegExp) => screen.getByRole<HTMLInputElement>("c
 afterEach(cleanup);
 
 describe("RecordSheet kind choice", () => {
-  it("defaults to Exam certificate", () => {
+  it("defaults to Certificate", () => {
     render(sheet());
-    expect(screen.getByRole("tab", { name: "Exam certificate" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Certificate" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Official certifications validated by an exam (AWS, Azure, CKA, PMP...)")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Add certificate" })).toBeTruthy();
   });
@@ -51,9 +51,9 @@ describe("RecordSheet kind choice", () => {
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["AWS Associate", "Lonely Exam"]);
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
     expect(screen.getByRole("heading", { name: "Add certificate" })).toBeTruthy();
-    await userEvent.click(certificateInput(/^Course certificate/));
+    await userEvent.click(certificateInput(/^Course completion/));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Intro to LLMs"]);
   });
 
@@ -114,11 +114,11 @@ describe("RecordSheet kind choice", () => {
     });
   });
 
-  it("goes back to Exam certificate after the sheet is closed", async () => {
+  it("goes back to Certificate after the sheet is closed", async () => {
     render(sheet());
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("tab", { name: "Exam certificate" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Certificate" }).getAttribute("aria-selected")).toBe("true");
   });
 });
 
@@ -232,7 +232,7 @@ describe("RecordSheet renewal duplicate detection", () => {
     expect(saveButton.hasAttribute("disabled")).toBe(true);
   });
 
-  it("blocks a second completed entry for the same course certificate regardless of date", async () => {
+  it("blocks a second completed entry for the same course completion regardless of date", async () => {
     const existingCompletion = makeRecord({
       id: "r-comp",
       memberId: "m1",
@@ -257,8 +257,8 @@ describe("RecordSheet renewal duplicate detection", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
-    await userEvent.click(certificateInput(/^Course certificate/));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
+    await userEvent.click(certificateInput(/^Course completion/));
     await userEvent.click(screen.getByRole("option", { name: "Intro to LLMs" }));
 
     expect(screen.getByText("Intro to LLMs is already on this list. Edit it instead.")).toBeTruthy();
@@ -359,7 +359,7 @@ describe("RecordSheet is for certificates only (decision #72)", () => {
     expect(screen.queryByRole("combobox", { name: /^Status/ })).toBeNull();
     expect(screen.queryByLabelText(/Progress/)).toBeNull();
     expect(screen.queryByText(/Preparation course/)).toBeNull();
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
     expect(screen.getByRole("heading", { name: "Add certificate" })).toBeTruthy();
   });
 

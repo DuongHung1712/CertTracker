@@ -34,8 +34,8 @@ export type KindFilter = (typeof KIND_FILTERS)[number];
 
 export const KIND_FILTER_LABEL: Record<KindFilter, string> = {
   all: "All",
-  exam: "Exam certificates",
-  completion: "Course certificates",
+  exam: "Certificates",
+  completion: "Course completions",
 };
 
 export const isExam = (row: WithKind): boolean => row.certificateKind === "exam";
@@ -70,18 +70,18 @@ export const issuedDateLabel = (kind: CertificateKind): string => (kind === "exa
 export const issuedDateHint = (kind: CertificateKind): string =>
   kind === "exam"
     ? "The day you passed the exam. The expiry date is worked out from its validity period."
-    : "The day it was issued. A course certificate does not expire.";
+    : "The day it was issued. A course completion does not expire.";
 
 /** The "What are you adding?" choice at the top of the record sheet. */
 export const ADD_KIND_CHOICES: { kind: CertificateKind; label: string; hint: string }[] = [
   {
     kind: "exam",
-    label: "Exam certificate",
+    label: "Certificate",
     hint: "Official certifications validated by an exam (AWS, Azure, CKA, PMP...)",
   },
   {
     kind: "completion",
-    label: "Course certificate",
+    label: "Course completion",
     hint: "Certificate issued for completing a course (Coursera, Udemy, internal...)",
   },
 ];

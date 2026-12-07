@@ -221,7 +221,7 @@ describe("manager-metrics", () => {
   });
 });
 
-describe("manager-metrics: exam certificates only", () => {
+describe("manager-metrics: certificates only", () => {
   const completion = (partial: Parameters<typeof makeRecord>[0]) =>
     makeRecord({ certificateKind: "completion", validityMonths: null, expiryDate: null, daysToExpiry: null, expiryStatus: "No Expiry", ...partial });
 

@@ -194,7 +194,7 @@ export function CertificatesTable({
       <FilterBar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search exam and course certificates…"
+        searchPlaceholder="Search exam and course completions…"
         hasActiveFilters={search.length > 0 || statusFilter !== ALL || kindFilter !== ALL}
         onClear={() => {
           setSearch("");
@@ -229,7 +229,7 @@ export function CertificatesTable({
           certificates.length === 0 ? (
             <EmptyState
               title="Nothing here yet"
-              description={canManage ? "Add the first exam certificate or course certificate members can hold." : "Nothing is available yet."}
+              description={canManage ? "Add the first certificate or course completion members can hold." : "Nothing is available yet."}
             />
           ) : (
             <EmptyState title="Nothing found" description="Try a different search or clear the filters." />

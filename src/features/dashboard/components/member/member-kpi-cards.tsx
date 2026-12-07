@@ -134,7 +134,7 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
           .filter(Boolean)
           .join(" · ")
       : hasExpiring
-        ? `Next: ${kpis.leastDaysRecord?.certificateName ?? "an exam certificate"}`
+        ? `Next: ${kpis.leastDaysRecord?.certificateName ?? "a certificate"}`
         : "No renewals due in 60 days";
 
   return (
@@ -147,10 +147,10 @@ export function MemberKpiCards({ kpis, learningError }: { kpis: MemberKpis; lear
         tone="primary"
         icon={<Award className="size-3.5" aria-hidden="true" />}
         value={held}
-        // Exam and course certificates on their own lines so the two kinds read apart.
+        // Exam and course completions on their own lines so the two kinds read apart.
         summary={[
           ...(held > 0
-            ? [pluralize(kpis.validCount, "exam certificate"), pluralize(kpis.completionDoneCount, "course certificate")]
+            ? [pluralize(kpis.validCount, "certificate"), pluralize(kpis.completionDoneCount, "course completion")]
             : kpis.waitingCount > 0
               ? []
               : ["None yet"]),

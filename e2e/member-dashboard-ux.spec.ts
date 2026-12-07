@@ -51,7 +51,7 @@ async function cleanupChauData() {
   await restoreSeedLearning(admin);
 }
 
-/** Creates temporary exam certificates in the catalogue for multi-item list tests. */
+/** Creates temporary certificates in the catalogue for multi-item list tests. */
 async function createTempCerts(names: string[], validityMonths = 12): Promise<{ id: string; name: string }[]> {
   const admin = await signInAsSeedAdmin();
   const rows = names.map((name) => ({
@@ -95,7 +95,7 @@ test("X4/H2/C4/R-D1/R-M1/A1/A8: Empty member dashboard at 1440px and 375px, tile
 
   // C4: Vietnamese name renders properly
   const certs = certSection(page);
-  await expect(certs.getByText("0 exam certificates, 0 course certificates for Lê Minh Châu")).toBeVisible();
+  await expect(certs.getByText("0 certificates, 0 course completions for Lê Minh Châu")).toBeVisible();
 
   // X4: EmptyState "Nothing added yet" and CTA opens RecordSheet
   await expect(certs.getByText("Nothing added yet")).toBeVisible();

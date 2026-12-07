@@ -54,10 +54,10 @@ describe("LearningTable", () => {
     expect(screen.getByText("Rejected")).toBeTruthy();
   });
 
-  it("leads a course item with the course and its course certificate", () => {
+  it("leads a course item with the course and its course completion", () => {
     render(<LearningTable rows={[row({ courseId: "c1", courseName: "Intro to agents", providerName: "Anthropic", courseCatalogueStatus: "approved", targetCertificateId: null, targetCertificateName: null, isSelfStudy: false })]} mode="self" fixedMemberId="m1" courses={[]} examOptions={[]} />);
     const cells = within(screen.getAllByRole("row")[1]!).getAllByRole("cell").map((cell) => cell.textContent ?? "");
-    expect(cells[0]).toBe("Intro to agentsCourseAnthropic · course certificate");
+    expect(cells[0]).toBe("Intro to agentsCourseAnthropic · course completion");
     expect(screen.queryByRole("columnheader", { name: /Exam target/ })).toBeNull();
   });
 

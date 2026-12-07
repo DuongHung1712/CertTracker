@@ -44,7 +44,7 @@ const completionCert: CertificateRow = {
 afterEach(cleanup);
 
 describe("CertificatesTable course column (decision #72)", () => {
-  it("never shows 'Prepared by:' for exams and keeps 'Granted by:' for course certificates (E5)", () => {
+  it("never shows 'Prepared by:' for exams and keeps 'Granted by:' for course completions (E5)", () => {
     render(
       <CertificatesTable
         certificates={[examCert, completionCert]}
