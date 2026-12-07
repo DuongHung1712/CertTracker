@@ -17,7 +17,7 @@ export type DatedRecord = RecordRow & { daysToExpiry: number };
 
 export type MemberKpis = {
   total: number;
-  /** Exam certificates held or planned, and done ones: the denominator of the validity rate. */
+  /** Certificates held or planned, and done ones: the denominator of the validity rate. */
   examCount: number;
   examDoneCount: number;
   completionCount: number;
@@ -105,7 +105,7 @@ export function expiryWindow(daysToExpiry: number | null): ExpiryWindow {
 // Counting only: Waiting and Returned items stay in every list.
 const isDone = isApprovedDone;
 const isExpired = (r: RecordRow): boolean => isExam(r) && isDone(r) && expiryWindow(r.daysToExpiry) === "expired";
-/** Done exam and not expired; an exam certificate without an expiry date counts as valid. A completion never expires and is not "valid". */
+/** Done exam and not expired; a certificate without an expiry date counts as valid. A completion never expires and is not "valid". */
 const isValid = (r: RecordRow): boolean => isExam(r) && isDone(r) && expiryWindow(r.daysToExpiry) !== "expired";
 const isExpiring = (r: RecordRow): boolean => {
   const window = expiryWindow(r.daysToExpiry);
@@ -114,7 +114,7 @@ const isExpiring = (r: RecordRow): boolean => {
 const isInProgress = (r: RecordRow): boolean => r.status === "in_progress";
 
 const isNotStarted = (r: RecordRow): boolean => r.status === "not_started";
-/** A valid exam certificate or a finished course completion (completions never expire). */
+/** A valid certificate or a finished course completion (completions never expire). */
 const isHeld = (r: RecordRow): boolean => isValid(r) || (isCompletion(r) && isDone(r));
 const isReturned = (r: RecordRow): boolean => r.status === "done" && r.approval === "returned";
 const isNeedsAction = (r: RecordRow): boolean => isExpired(r) || isExpiring(r) || isReturned(r);

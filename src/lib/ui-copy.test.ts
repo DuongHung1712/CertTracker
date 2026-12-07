@@ -67,8 +67,6 @@ const JARGON = [
   "Learners",
   "learners",
   "Recorded credentials",
-  "Course completion",
-  "course completion",
   "Renew credential",
   "Check credential",
   "new credentials",

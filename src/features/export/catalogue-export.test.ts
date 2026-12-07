@@ -24,8 +24,8 @@ const course = (over: Partial<Parameters<typeof courseExportRows>[0][number]>) =
 describe("certificateExportRows", () => {
   it("labels kinds, keeps validity for exams only and preserves Granting course without Prepared by", () => {
     const [examRow, completionRow] = certificateExportRows([exam, completion]);
-    expect(examRow).toEqual(["AWS SAA", "Exam certificate", "Cloud", "AWS", "Associate", 36, "https://x.test", null]);
-    expect(completionRow[1]).toBe("Course certificate");
+    expect(examRow).toEqual(["AWS SAA", "Certificate", "Cloud", "AWS", "Associate", 36, "https://x.test", null]);
+    expect(completionRow[1]).toBe("Course completion");
     expect(completionRow[5]).toBeNull();
     expect(completionRow[7]).toBe("Intro");
   });

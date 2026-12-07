@@ -21,7 +21,7 @@ export const isProposal = (type: IssueType): type is (typeof PROPOSAL_TYPES)[num
 /** Findings about a catalogue entry (its name is in `certificateName`), not about a person. */
 export const isCatalogueIssue = (type: IssueType): boolean => type === "certificate_no_validity" || isProposal(type);
 
-/** Where "Open" goes: the list page, already searched for the person (or exam certificate) the finding is about. */
+/** Where "Open" goes: the list page, already searched for the person (or certificate) the finding is about. */
 export function issueHref(row: IssueRow): string {
   const { href } = ISSUE_META[row.type];
   const subject = isCatalogueIssue(row.type) ? row.certificateName : row.memberName;
@@ -45,9 +45,9 @@ export function describeIssue(row: IssueRow): string {
     case "member_no_team":
       return `Not in any team (added on ${formatDate(row.since)}).`;
     case "certificate_no_validity":
-      return "No validity period is set. Ignore this if the exam certificate does not expire.";
+      return "No validity period is set. Ignore this if the certificate does not expire.";
     case "course_proposal":
-      return `${proposedBy(row)} Approve also adds a course certificate.`;
+      return `${proposedBy(row)} Approve also adds a course completion.`;
     case "certificate_proposal":
       return proposedBy(row);
   }

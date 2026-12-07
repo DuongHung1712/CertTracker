@@ -37,13 +37,13 @@ describe("RecordsTable kind filter", () => {
   it("self mode: tabs with counts narrow the list to one kind", async () => {
     render(table("self"));
     expect(screen.getByRole("tab", { name: "All (3)" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Exam certificates (1)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Certificates (1)" })).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificates (2)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completions (2)" }));
     expect(rowNames().join("|")).toContain("Intro to Terraform");
     expect(rowNames().join("|")).not.toContain("AWS Solutions Architect");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Exam certificates (1)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Certificates (1)" }));
     expect(rowNames()).toHaveLength(1);
   });
 
@@ -51,7 +51,7 @@ describe("RecordsTable kind filter", () => {
     render(table("self"));
     expect(screen.getByRole("columnheader", { name: "Certificate" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Issued date" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificates (2)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completions (2)" }));
     const addButton = screen.getByRole("button", { name: "Add certificate" });
     expect(addButton).toBeTruthy();
     expect(addButton.getAttribute("data-tour")).toBe("add-certificate");
@@ -65,7 +65,7 @@ describe("RecordsTable kind filter", () => {
     expect(tablist.classList.contains("overflow-x-auto")).toBe(true);
     expect(tablist.classList.contains("flex-wrap")).toBe(false);
     expect(tablist.classList.contains("w-full")).toBe(false);
-    expect(screen.getByRole("tab", { name: "Exam certificates (1)" }).className).toContain("whitespace-nowrap");
+    expect(screen.getByRole("tab", { name: "Certificates (1)" }).className).toContain("whitespace-nowrap");
   });
 
   it("self mode: shows ADD_HINT only when records is empty, not when filters match nothing", async () => {
@@ -113,7 +113,7 @@ describe("RecordsTable kind filter", () => {
     expect(blankStatusCell.querySelector('[data-slot="tooltip-trigger"]')).toBeNull();
   });
 
-  it("omits pending catalogue badge in Certificate cell, keeps subtitle 'Provider · Course certificate', and retains rejected badge", () => {
+  it("omits pending catalogue badge in Certificate cell, keeps subtitle 'Provider · Course completion', and retains rejected badge", () => {
     render(
       table("self", [
         makeRecord({
@@ -134,7 +134,7 @@ describe("RecordsTable kind filter", () => {
       ]),
     );
     expect(screen.queryByText("Awaiting admin approval")).toBeNull();
-    expect(screen.getByText("Anthropic · Course certificate")).toBeTruthy();
+    expect(screen.getByText("Anthropic · Course completion")).toBeTruthy();
     expect(screen.getByText("Waiting for approval")).toBeTruthy();
     expect(screen.getByText("Rejected")).toBeTruthy();
   });
@@ -143,14 +143,14 @@ describe("RecordsTable kind filter", () => {
     render(table("team"));
     expect(screen.queryByRole("tab")).toBeNull();
     await userEvent.click(screen.getByRole("combobox", { name: "Kind" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Course certificates" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Course completions" }));
     expect(rowNames().join("|")).not.toContain("AWS Solutions Architect");
     expect(rowNames()).toHaveLength(2);
   });
 
   it("Clear filters resets the kind", async () => {
     render(table("self"));
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificates (2)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completions (2)" }));
     await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(rowNames()).toHaveLength(3);
     expect(screen.getByRole("tab", { name: "All (3)" }).getAttribute("aria-selected")).toBe("true");

@@ -44,8 +44,8 @@ const GOALS: { goal: Goal; label: string; selfHint: string; teamHint: string }[]
   {
     goal: "course",
     label: "A course",
-    selfHint: "A course that gives a course certificate when you finish, with no exam to sit.",
-    teamHint: "A course that gives a course certificate when finished, with no exam to sit.",
+    selfHint: "A course that gives a course completion when you finish, with no exam to sit.",
+    teamHint: "A course that gives a course completion when finished, with no exam to sit.",
   },
 ];
 

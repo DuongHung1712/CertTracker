@@ -21,7 +21,7 @@ function messages(input: unknown) {
 }
 
 describe("certificateSchema", () => {
-  it("accepts a filled exam certificate", () => {
+  it("accepts a filled certificate", () => {
     expect(certificateSchema.safeParse(exam).success).toBe(true);
   });
 
@@ -64,10 +64,10 @@ describe("certificateSchema", () => {
 
   it("words the sheet title and the delete hint after the kind", () => {
     expect(certificateSheetTitle(false, "exam")).toBe("Add certificate");
-    expect(certificateSheetTitle(false, "completion")).toBe("Add course certificate");
-    expect(certificateSheetTitle(true, "completion")).toBe("Edit course certificate");
+    expect(certificateSheetTitle(false, "completion")).toBe("Add course completion");
+    expect(certificateSheetTitle(true, "completion")).toBe("Edit course completion");
     expect(certificateDeleteHint("exam")).toBe("A certificate that members hold cannot be deleted. This cannot be undone.");
-    expect(certificateDeleteHint("completion")).toBe("A course certificate that members hold cannot be deleted. This cannot be undone.");
+    expect(certificateDeleteHint("completion")).toBe("A course completion that members hold cannot be deleted. This cannot be undone.");
   });
 
   it("an exam never keeps a course", () => {

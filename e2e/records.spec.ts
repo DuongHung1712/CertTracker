@@ -162,16 +162,16 @@ test("the kind choice filters the certificate picker, clears the pick, and a reo
     await page.getByRole("button", { name: "Add certificate" }).click();
     const dialog = page.getByRole("dialog");
     // Exam is the default: the completion is not offered.
-    await expect(dialog.getByRole("tab", { name: "Exam certificate" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("tab", { name: "Certificate" })).toHaveAttribute("aria-selected", "true");
     await dialog.getByLabel(fieldLabel("Certificate")).fill(completion.certificateName);
     await expect(page.getByRole("option", { name: completion.optionName })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await dialog.getByLabel(fieldLabel("Certificate")).fill("aws");
     await page.getByRole("option", { name: AWS }).click();
-    // Switching the kind clears the certificate; a course certificate has an issue date, not a date passed.
-    await dialog.getByRole("tab", { name: "Course certificate" }).click();
-    await expect(dialog.getByLabel(fieldLabel("Course certificate"))).toHaveValue("");
-    await pickOption(page, dialog, "Course certificate", completion.certificateName, completion.optionName);
+    // Switching the kind clears the certificate; a course completion has an issue date, not a date passed.
+    await dialog.getByRole("tab", { name: "Course completion" }).click();
+    await expect(dialog.getByLabel(fieldLabel("Course completion"))).toHaveValue("");
+    await pickOption(page, dialog, "Course completion", completion.certificateName, completion.optionName);
     await expect(dialog.getByLabel(fieldLabel("Issue date"))).toBeVisible();
     await expect(dialog.getByLabel(fieldLabel("Date passed"))).toHaveCount(0);
 
@@ -181,13 +181,13 @@ test("the kind choice filters the certificate picker, clears the pick, and a reo
     await expect(dialog).toHaveCount(0);
     await page.getByRole("button", { name: "Add certificate" }).click();
     await expect(page.getByRole("dialog").getByLabel(fieldLabel("Certificate"))).toHaveValue("");
-    await expect(page.getByRole("dialog").getByRole("tab", { name: "Exam certificate" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("dialog").getByRole("tab", { name: "Certificate" })).toHaveAttribute("aria-selected", "true");
   } finally {
     await completion.remove();
   }
 });
 
-test("a record for a course certificate saves the granting course, and the table shows the kind", async ({ page }) => {
+test("a record for a course completion saves the granting course, and the table shows the kind", async ({ page }) => {
   const completion = await createCompletionFixture();
   try {
     await signIn(page, "admin@certtracker.test");
@@ -195,23 +195,23 @@ test("a record for a course certificate saves the granting course, and the table
     await page.getByRole("button", { name: "Add certificate" }).click();
     const dialog = page.getByRole("dialog");
     await pickOption(page, dialog, "Member", "nguyen", "Nguyễn Văn An");
-    await dialog.getByRole("tab", { name: "Course certificate" }).click();
-    await pickOption(page, dialog, "Course certificate", completion.certificateName, completion.optionName);
+    await dialog.getByRole("tab", { name: "Course completion" }).click();
+    await pickOption(page, dialog, "Course completion", completion.certificateName, completion.optionName);
     await dialog.getByLabel(fieldLabel("Issue date")).fill("01/06/2026");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Added course certificate")).toBeVisible();
+    await expect(page.getByText("Added course completion")).toBeVisible();
 
     const admin = await signInAsSeedAdmin();
     const saved = await admin.from("training_records").select("course_id").eq("member_id", AN).eq("certificate_id", completion.certificateId).single();
     expect(saved.data?.course_id).toBe(completion.courseId);
     const row = recordRow(page, "Nguyễn Văn An", completion.certificateName);
-    await expect(row).toContainText("Course certificate");
+    await expect(row).toContainText("Course completion");
   } finally {
     await completion.remove();
   }
 });
 
-test("the Kind filter separates exam certificates from course certificates, and the dashboard counts them apart", async ({ page }) => {
+test("the Kind filter separates certificates from course completions, and the dashboard counts them apart", async ({ page }) => {
   const completion = await createCompletionFixture();
   try {
     const admin = await signInAsSeedAdmin();
@@ -228,12 +228,12 @@ test("the Kind filter separates exam certificates from course certificates, and 
     const examRow = recordRow(page, "Nguyễn Văn An", AWS);
 
     await page.getByRole("combobox", { name: "Kind" }).click();
-    await page.getByRole("option", { name: "Course certificates" }).click();
+    await page.getByRole("option", { name: "Course completions" }).click();
     await expect(completionRow).toBeVisible();
     await expect(examRow).toHaveCount(0);
 
     await page.getByRole("combobox", { name: "Kind" }).click();
-    await page.getByRole("option", { name: "Exam certificates" }).click();
+    await page.getByRole("option", { name: "Certificates" }).click();
     await expect(examRow).toBeVisible();
     await expect(completionRow).toHaveCount(0);
 
