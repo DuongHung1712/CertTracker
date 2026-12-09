@@ -82,7 +82,7 @@ export function MemberDashboardView({
         description={subtitle}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ExportLinks variant="menu" />
+            <ExportLinks variant="menu" disabled={!recordsError && !learningError && records.length + journey.length + learningItems.length === 0} />
             {/* The sheet lives in MemberCertificatesList, which is not rendered when the records failed to load. */}
             {!recordsError && (
               <Button onClick={handleAddCertificate} className="gap-1.5">

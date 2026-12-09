@@ -212,10 +212,11 @@ export function SkillBatchAssessDialog({ open, onOpenChange, skills, onSave }: S
       : draft.filter((s) => s.category === category);
 
     if (filterMode === "unrated") {
-      return base.filter((s) => s.currentLevel === 0);
+      // Unrated when the dialog opened: a skill rated in this sitting stays in view instead of vanishing.
+      return base.filter((s) => (initialStateById.get(s.id)?.level ?? 0) === 0);
     }
     return base;
-  }, [draft, filterMode, changedIds, normalizedQuery, category]);
+  }, [draft, filterMode, changedIds, normalizedQuery, category, initialStateById]);
 
   // Reset scroll position when switching tabs, filters, searching, or reopening so the top rows are never missed.
   React.useEffect(() => {

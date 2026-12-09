@@ -422,7 +422,7 @@ export function SkillAssessmentDialog({ skill, onOpenChange, onSave, onRemove }:
         onOpenChange(nextOpen);
       }}
     >
-      <DialogContent size="md">
+      <DialogContent size="lg" className="lg:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="text-section-title">Rate {skill.name}</DialogTitle>
           <DialogDescription>Pick the level that fits today, then add how long and where you used it.</DialogDescription>

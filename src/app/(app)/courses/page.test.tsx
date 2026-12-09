@@ -4,10 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getCurrentUser = vi.fn();
+const listCertificates = vi.fn();
 
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/features/auth/queries", () => ({ getCurrentUser: () => getCurrentUser() }));
-vi.mock("@/features/certificates/queries", () => ({ listCertificates: vi.fn(async () => []) }));
+vi.mock("@/features/certificates/queries", () => ({ listCertificates: () => listCertificates() }));
 vi.mock("@/features/courses/queries", () => ({
   listCertTypes: vi.fn(async () => []),
   listCourses: vi.fn(async () => []),
@@ -22,6 +23,7 @@ const { default: CataloguePage } = await import("./page");
 
 beforeEach(() => {
   vi.clearAllMocks();
+  listCertificates.mockResolvedValue([{ id: "c-1", name: "AWS SAA" }]);
 });
 afterEach(cleanup);
 
@@ -37,5 +39,14 @@ describe("CataloguePage export menu (TC-03)", () => {
     const xlsxItem = await screen.findByRole("menuitem", { name: "Export Excel" });
     expect(csvItem.getAttribute("href")).toBe("/api/export/catalogue?format=csv");
     expect(xlsxItem.getAttribute("href")).toBe("/api/export/catalogue?format=xlsx");
+  });
+
+  it("disables Export when the catalogue is empty", async () => {
+    getCurrentUser.mockResolvedValueOnce({ id: "u-admin", email: "admin@example.com", role: "admin", memberId: null });
+    listCertificates.mockResolvedValueOnce([]);
+
+    render(await CataloguePage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByRole("button", { name: "Export" })).toHaveProperty("disabled", true);
   });
 });

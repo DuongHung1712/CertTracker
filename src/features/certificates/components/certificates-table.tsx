@@ -194,7 +194,7 @@ export function CertificatesTable({
       <FilterBar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search exam and course completions…"
+        searchPlaceholder="Search name, provider, type, course…"
         hasActiveFilters={search.length > 0 || statusFilter !== ALL || kindFilter !== ALL}
         onClear={() => {
           setSearch("");

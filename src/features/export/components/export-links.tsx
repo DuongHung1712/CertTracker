@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Download } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,12 +21,26 @@ export function ExportLinks({
   format = "csv",
   endpoint = "/api/export/records",
   variant = "inline",
+  disabled = false,
 }: {
   label?: string;
   format?: "csv" | "xlsx";
   endpoint?: string;
   variant?: "inline" | "menu";
+  /** Nothing to export: a header-only file is useless, so the control is shown but cannot be used. */
+  disabled?: boolean;
 } = {}) {
+  if (disabled) {
+    return (
+      // The title sits on a wrapper: a disabled button gets no pointer events, so its own title never shows.
+      <span title="Nothing to export yet" className="inline-flex">
+        <Button type="button" variant="outline" size="sm" disabled className="gap-1.5">
+          <Download aria-hidden className="size-4" />
+          {label ?? "Export"}
+        </Button>
+      </span>
+    );
+  }
   if (label) {
     return (
       <a href={`${endpoint}?format=${format}`} download className={LINK}>

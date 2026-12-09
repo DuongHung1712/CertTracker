@@ -211,7 +211,7 @@ export function LearningTable({
         <FilterBar
           search={search}
           onSearchChange={setSearch}
-          searchPlaceholder={mode === "team" ? "Search by member, course or exam…" : "Search by course or exam…"}
+          searchPlaceholder={mode === "team" ? "Search member, team, course, exam…" : "Search course, exam or provider…"}
           hasActiveFilters={search.length > 0 || status !== ALL || (mode === "team" && teamFilter !== ALL)}
           onClear={() => {
             setSearch("");

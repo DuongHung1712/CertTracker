@@ -3,6 +3,7 @@ import {
   calculateSkillStats,
   filterSkills,
   getCategoryCounts,
+  keepRowOrder,
   matchesSkillQuery,
   normalizeSkillQuery,
   normalizeSkillText,
@@ -342,5 +343,22 @@ describe("toVerificationStatus", () => {
     expect(toVerificationStatus("certified")).toBe("certified");
     expect(toVerificationStatus("bogus")).toBe("self_assessed");
     expect(toVerificationStatus(null)).toBe("self_assessed");
+  });
+});
+
+describe("keepRowOrder", () => {
+  const [a, b, c] = SKILLS;
+
+  it("keeps the remembered order with the latest skill data", () => {
+    const edited = { ...b, currentLevel: 5 } as Skill;
+    expect(keepRowOrder([b.id, a.id], [a, edited], [a, edited, c])).toEqual([edited, a]);
+  });
+
+  it("asks for a new sort when a visible row is new", () => {
+    expect(keepRowOrder([a.id], [a, b], [a, b])).toBeNull();
+  });
+
+  it("asks for a new sort when a remembered row is gone", () => {
+    expect(keepRowOrder([a.id, b.id], [a], [a])).toBeNull();
   });
 });

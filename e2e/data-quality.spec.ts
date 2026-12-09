@@ -16,7 +16,7 @@ test("/courses?tab=certificates&search= searches the Certificates tab", async ({
   await signIn(page, "admin@certtracker.test");
   await page.goto("/courses?tab=certificates&search=NVIDIA");
   await expect(page.getByRole("tab", { name: /^Certificates/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByPlaceholder(/Search exam and course completions/)).toHaveValue("NVIDIA");
+  await expect(page.getByPlaceholder(/Search name, provider, type, course/)).toHaveValue("NVIDIA");
   await expect(page.getByRole("cell", { name: "NVIDIA Generative AI LLMs", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "AWS Solutions Architect Associate", exact: true })).toHaveCount(0);
 });
@@ -40,7 +40,7 @@ test("the admin approves and rejects member proposals from Data Quality", async 
     await expect(page.getByRole("tab", { name: /Courses/ })).toContainText("awaiting admin approval");
 
     await page.goto("/data-quality");
-    await page.getByPlaceholder(/Search by name/).fill(String(stamp));
+    await page.getByPlaceholder(/Search member, certificate/).fill(String(stamp));
     const certificateRow = page.getByRole("row").filter({ hasText: approvedName });
     const courseRow = page.getByRole("row").filter({ hasText: rejectedName });
     await expect(certificateRow).toContainText("Certificate proposal");
