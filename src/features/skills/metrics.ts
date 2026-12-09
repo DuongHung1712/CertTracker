@@ -175,6 +175,23 @@ function compareSkillIdentity(a: Skill, b: Skill): number {
 }
 
 /**
+ * The rows in the order an earlier sort left them, so a level change does not move the row being edited.
+ * Returns null (sort again) when a remembered row is gone or a visible row is new.
+ */
+export function keepRowOrder(ids: readonly string[], visible: readonly Skill[], all: readonly Skill[]): Skill[] | null {
+  const byId = new Map(all.map((skill) => [skill.id, skill]));
+  const remembered = new Set(ids);
+  if (visible.some((skill) => !remembered.has(skill.id))) return null;
+  const rows: Skill[] = [];
+  for (const id of ids) {
+    const skill = byId.get(id);
+    if (!skill) return null;
+    rows.push(skill);
+  }
+  return rows;
+}
+
+/**
  * Sorts skills deterministically based on sort option.
  */
 export function sortSkills(skills: Skill[], sortBy: SkillSortOption): Skill[] {

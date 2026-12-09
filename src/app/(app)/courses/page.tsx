@@ -46,7 +46,11 @@ export default async function CataloguePage({
           isAdmin ? (
             <div className="flex flex-col gap-1 sm:items-end">
               <div className="flex flex-wrap gap-2">
-                <ExportLinks endpoint="/api/export/catalogue" variant="menu" />
+                <ExportLinks
+                  endpoint="/api/export/catalogue"
+                  variant="menu"
+                  disabled={certificatesResult.ok && coursesResult.ok && certificates.length + courses.length === 0}
+                />
               </div>
               <p className="text-caption text-muted-foreground">CSV has certificates only. Excel also has a Courses sheet.</p>
             </div>

@@ -365,7 +365,7 @@ test("/records?search=<member> opens the admin's list already searched", async (
     await page.goto(`/records?search=${encodeURIComponent("Lê Minh Châu")}`);
     await expect(page.getByRole("button", { name: "Lê Minh Châu", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Nguyễn Văn An", exact: true })).toHaveCount(0);
-    await expect(page.getByPlaceholder(/Search by/)).toHaveValue("Lê Minh Châu");
+    await expect(page.getByPlaceholder(/Search member, team/)).toHaveValue("Lê Minh Châu");
   } finally {
     await removeChauCertificates();
   }

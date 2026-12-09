@@ -31,6 +31,7 @@ import type { CertificateChoice } from "@/features/records/certificate-course";
 import type { RecordRow } from "@/features/records/queries";
 import { MAX_BULK_DELETE, reviewSchema } from "@/features/records/schema";
 import { formatDate } from "@/lib/format";
+import { RequiredMark } from "@/components/required-mark";
 import { pluralize } from "@/lib/plural";
 import { foldText } from "@/lib/text";
 import { cn } from "@/lib/utils";
@@ -519,7 +520,7 @@ export function RecordsTable({
       <FilterBar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder={isTeam ? "Search by name, code, certificate or course…" : "Search by certificate or course…"}
+        searchPlaceholder={isTeam ? "Search member, team, certificate, course…" : "Search certificate, type, course…"}
         hasActiveFilters={hasActiveFilters}
         onClear={() => {
           setSearch("");
@@ -727,11 +728,14 @@ export function RecordsTable({
           onConfirm={handleReturn}
         >
           <Field data-invalid={!!returnError}>
-            <FieldLabel htmlFor="return-note">What should the member fix?</FieldLabel>
+            <FieldLabel htmlFor="return-note">
+              What should the member fix? <RequiredMark />
+            </FieldLabel>
             <Textarea
               id="return-note"
               value={returnNote}
               maxLength={2000}
+              aria-required="true"
               aria-invalid={!!returnError}
               onChange={(event) => {
                 setReturnNote(event.target.value);

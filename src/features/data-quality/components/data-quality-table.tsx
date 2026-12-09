@@ -227,7 +227,7 @@ export function DataQualityTable({
       <FilterBar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder="Search by name, code, certificate or team…"
+        searchPlaceholder="Search member, certificate, team, provider…"
         hasActiveFilters={hasActiveFilters}
         onClear={() => {
           setSearch("");

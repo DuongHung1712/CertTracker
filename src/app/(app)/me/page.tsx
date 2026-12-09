@@ -80,7 +80,12 @@ export default async function MePage({
           actions={
             <>
               <TourReplayButton href="/me?tour=1" label="How to add a certificate" target="my-learning-tour" />
-              {user.role === "member" && <ExportLinks variant="menu" />}
+              {user.role === "member" && (
+                <ExportLinks
+                  variant="menu"
+                  disabled={recordsResult.ok && itemsResult.ok && records.length + items.length === 0}
+                />
+              )}
             </>
           }
         />

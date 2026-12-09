@@ -62,10 +62,8 @@ export function CareerCard({
           </div>
         </dl>
         <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <p className="text-body font-medium">Started working</p>
-            <span className="text-caption text-muted-foreground">* Required</span>
-          </div>
+          <p className="text-caption text-muted-foreground">* Required</p>
+          <p className="text-body font-medium">Started working</p>
           <div className="flex flex-wrap items-end gap-3">
             <CareerStartFields
               idPrefix="career"
