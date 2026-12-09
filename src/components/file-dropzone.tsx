@@ -115,7 +115,9 @@ export function FileDropzone({
         <div className="flex w-full items-center justify-between gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <FileText aria-hidden className="size-4 shrink-0 text-primary" />
-            <span className="truncate text-body font-medium text-foreground">{file.name}</span>
+            <span title={file.name} className="line-clamp-2 break-all text-body font-medium text-foreground">
+              {file.name}
+            </span>
             <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
               ({formatNumber(Math.ceil(file.size / 1024))} KB)
             </span>

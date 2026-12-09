@@ -12,7 +12,7 @@ import {
   saveSkillAssessment,
   uploadSkillEvidence,
 } from "../actions";
-import { calculateSkillStats, filterSkills, getCategoryCounts, rateSkill, sortSkills } from "../metrics";
+import { calculateSkillStats, filterSkills, getCategoryCounts, keepRowOrder, rateSkill, sortSkills } from "../metrics";
 import { LEVEL_SCALE_GUIDE, SKILL_CATEGORIES } from "../schema";
 import type {
   PendingSkillReview,
@@ -143,10 +143,21 @@ export function SkillsView({
   );
   const categoryCounts = React.useMemo(() => getCategoryCounts(filteredForTabs), [filteredForTabs]);
   const stats = React.useMemo(() => calculateSkillStats(mySkills), [mySkills]);
-  const visibleSkills = React.useMemo(
-    () => sortSkills(filterSkills(mySkills, { category, verification: status, query }), sortBy),
-    [mySkills, category, status, query, sortBy],
+  const filteredSkills = React.useMemo(
+    () => filterSkills(mySkills, { category, verification: status, query }),
+    [mySkills, category, status, query],
   );
+  const orderKey = `${category}|${status}|${query}|${sortBy}`;
+  const [rowOrder, setRowOrder] = React.useState(() => ({
+    key: orderKey,
+    ids: sortSkills(filteredSkills, sortBy).map((s) => s.id),
+  }));
+  const keptRows = React.useMemo(
+    () => (rowOrder.key === orderKey ? keepRowOrder(rowOrder.ids, filteredSkills, mySkills) : null),
+    [rowOrder, orderKey, filteredSkills, mySkills],
+  );
+  const visibleSkills = React.useMemo(() => keptRows ?? sortSkills(filteredSkills, sortBy), [keptRows, filteredSkills, sortBy]);
+  if (!keptRows) setRowOrder({ key: orderKey, ids: visibleSkills.map((s) => s.id) });
 
   async function executeQuickRate(skill: Skill, level: SkillLevel) {
     const skillId = skill.id;
@@ -560,7 +571,7 @@ export function SkillsView({
               <FilterBar
                 search={query}
                 onSearchChange={setQuery}
-                searchPlaceholder="Search skills or certificates"
+                searchPlaceholder="Search name, description, certificate…"
                 hasActiveFilters={hasActiveFilters}
                 onClear={clearFilters}
               >

@@ -322,7 +322,7 @@ describe("SkillsView", () => {
     expect(screen.queryByText("TypeScript & Type-Level Design")).toBeNull();
 
     await user.click(screen.getByRole("tab", { name: /All skills/i }));
-    await user.type(screen.getByRole("searchbox", { name: "Search skills or certificates" }), "nothing-like-this");
+    await user.type(screen.getByRole("searchbox", { name: "Search name, description, certificate…" }), "nothing-like-this");
     expect(screen.getByText("No skills match these filters")).toBeDefined();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.getByText("TypeScript & Type-Level Design")).toBeDefined();

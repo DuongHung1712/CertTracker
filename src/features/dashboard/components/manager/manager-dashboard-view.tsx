@@ -81,7 +81,7 @@ export function ManagerDashboardView({
         actions={
           hasTeams ? (
             <div className="flex flex-wrap items-center gap-2">
-              <ExportLinks variant="menu" />
+              <ExportLinks variant="menu" disabled={!recordsError && !learningError && records.length === 0} />
               <Link href="/records" className={buttonVariants()}>
                 View learning
               </Link>

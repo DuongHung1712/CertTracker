@@ -346,6 +346,11 @@ describe("SkillBatchAssessDialog", () => {
     expect(screen.queryByText(certifiedBackend.name)).toBeNull();
     expect(screen.getByText(unratedBackend.name)).toBeDefined();
 
+    // Rating it here keeps the row in view until the dialog is reopened
+    await user.click(within(screen.getByRole("radiogroup")).getByRole("radio", { name: /^Level 2/i }));
+    expect(screen.getByText(unratedBackend.name)).toBeDefined();
+    await user.click(within(screen.getByRole("radiogroup")).getByRole("radio", { name: /^Level 0/i }));
+
     // Advance via "Next:" button to next domain and switch back to All
     await user.click(screen.getByRole("button", { name: "All" }));
     await user.click(screen.getByRole("button", { name: /^Next:/i }));
