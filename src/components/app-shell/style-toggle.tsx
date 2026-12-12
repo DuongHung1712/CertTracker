@@ -20,12 +20,13 @@ export function StyleToggle({ className }: { className?: string }) {
       <TooltipTrigger
         render={
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             onClick={toggleStyle}
             className={className}
           >
-            <Icon aria-hidden className={cn("size-4", ICON_TONE[meta.id])} />
+            <Icon aria-hidden="true" className={cn("size-4", ICON_TONE[meta.id])} />
             <span className="hidden text-caption font-medium lg:inline">{meta.shortLabel}</span>{" "}
             <span className="sr-only">
               Switch visual style to {next.label} (currently {meta.label}). Shortcut: Alt+V

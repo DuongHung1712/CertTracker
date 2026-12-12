@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isCronPath } from "@/lib/cron-path";
+import { getPublicEnv } from "@/lib/env";
 import { safeNextPath } from "@/lib/safe-next-path";
 import type { Database } from "@/types/database";
 
@@ -27,10 +28,11 @@ export async function updateSession(request: NextRequest) {
   }
 
   let response = NextResponse.next({ request });
+  const { supabaseUrl, supabaseAnonKey } = getPublicEnv();
 
   const supabase = createServerClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseUrl,
+    supabaseAnonKey,
     {
       cookies: {
         getAll() {
@@ -91,6 +93,14 @@ export async function updateSession(request: NextRequest) {
 
   // Keep the page the visitor wanted (e.g. a link in a notification e-mail) so sign-in can return to it.
   if (!user && !isPublic) {
+    if (pathname.startsWith("/api/") && request.method !== "GET") {
+      const unauthorized = NextResponse.json(
+        { error: "Your session has expired. Sign in again and retry." },
+        { status: 401, headers: { "Cache-Control": "no-store" } },
+      );
+      response.cookies.getAll().forEach((cookie) => unauthorized.cookies.set(cookie));
+      return unauthorized;
+    }
     const next = request.method === "GET" ? safeNextPath(pathname + request.nextUrl.search) : null;
     return redirectTo(next && next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login");
   }

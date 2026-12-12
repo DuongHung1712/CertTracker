@@ -22,7 +22,13 @@ describe("SkillsView", () => {
   it("renders the role, the four summary numbers and the member's skills", () => {
     render(<SkillsView />);
 
+    const banner = screen.getByRole("status");
+    expect(banner.textContent).toContain("Preview mode");
+    expect(banner.textContent).toContain("This page uses sample skill data. Changes are kept only until you reload the page.");
+
     expect(screen.getByRole("heading", { name: /Senior Software Engineer/ })).toBeDefined();
+    expect(screen.getByLabelText("Filter by status")).toBeDefined();
+    expect(screen.getByLabelText("Sort skills")).toBeDefined();
     expect(screen.getByText("Average level")).toBeDefined();
     expect(screen.getByText("Level 4 or higher")).toBeDefined();
     expect(screen.getByText("Waiting for review", { selector: "dt" })).toBeDefined();
@@ -32,6 +38,9 @@ describe("SkillsView", () => {
     expect(screen.getByText("TypeScript & Type-Level Design")).toBeDefined();
     // Catalogue skills outside the member's profile are not listed on the page.
     expect(screen.queryByText("Python (FastAPI & AsyncIO)")).toBeNull();
+    // Lazy-loaded dialogs stay unmounted until explicitly opened.
+    expect(screen.queryByRole("heading", { name: "Skill levels 0–5" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Update skill rate" })).toBeNull();
   });
 
   it("filters by category tab", async () => {
@@ -77,6 +86,11 @@ describe("SkillsView", () => {
     expect(screen.queryByRole("table")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Table view" }));
     expect(screen.getByRole("table")).toBeDefined();
+    const headers = screen.getAllByRole("columnheader");
+    expect(headers.length).toBeGreaterThan(0);
+    for (const header of headers) {
+      expect(header.getAttribute("scope")).toBe("col");
+    }
     expect(screen.getByRole("columnheader", { name: /Your level/ })).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Card view" }));
@@ -88,7 +102,7 @@ describe("SkillsView", () => {
     render(<SkillsView />);
 
     await user.click(screen.getByRole("button", { name: "Level guide" }));
-    expect(screen.getByRole("heading", { name: "Skill levels 0–5" })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Skill levels 0–5" })).toBeDefined();
   });
 
   it("opens the details from the skill name and moves on to editing", async () => {
@@ -137,7 +151,7 @@ describe("SkillsView", () => {
     render(<SkillsView />);
 
     await user.click(screen.getByRole("button", { name: "Update skill rate" }));
-    expect(screen.getByRole("heading", { name: "Update skill rate" })).toBeDefined();
+    expect(await screen.findByRole("heading", { name: "Update skill rate" })).toBeDefined();
 
     await user.click(screen.getByRole("button", { name: "Save ratings" }));
     expect(screen.queryByRole("alert")).toBeNull();
@@ -149,7 +163,7 @@ describe("SkillsView", () => {
     render(<SkillsView initialSkills={[{ ...SEED_SKILLS[0], currentLevel: 0 }, ...SEED_SKILLS.slice(1)]} />);
 
     await user.click(screen.getByRole("button", { name: "Update skill rate" }));
-    await user.click(screen.getByRole("button", { name: "Save ratings" }));
+    await user.click(await screen.findByRole("button", { name: "Save ratings" }));
     expect(screen.getByRole("alert").textContent).toContain("Rate all missing skills before saving (1 left).");
   }, 15_000);
 
@@ -159,6 +173,6 @@ describe("SkillsView", () => {
 
     await user.click(screen.getByRole("button", { name: "Table view" }));
     await user.click(screen.getByRole("button", { name: "What the levels 0–5 mean" }));
-    expect(screen.getByText("No idea on the area (0%)")).toBeDefined();
+    expect(await screen.findByText("No idea on the area (0%)")).toBeDefined();
   });
 });

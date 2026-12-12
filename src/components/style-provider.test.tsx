@@ -284,7 +284,6 @@ describe("StyleProvider & useThemeStyle", () => {
       document.documentElement.removeAttribute("data-style");
 
       // Execute exact head script
-      // eslint-disable-next-line no-eval
       eval(STYLE_INIT_SCRIPT);
 
       expect(document.documentElement.getAttribute("data-style")).toBe("nordic");
@@ -294,7 +293,6 @@ describe("StyleProvider & useThemeStyle", () => {
       localStorage.setItem(STYLE_STORAGE_KEY, "vault");
       document.documentElement.removeAttribute("data-style");
 
-      // eslint-disable-next-line no-eval
       eval(STYLE_INIT_SCRIPT);
 
       expect(document.documentElement.getAttribute("data-style")).toBe("vault");
@@ -304,7 +302,6 @@ describe("StyleProvider & useThemeStyle", () => {
       localStorage.setItem(STYLE_STORAGE_KEY, "classic");
       document.documentElement.removeAttribute("data-style");
 
-      // eslint-disable-next-line no-eval
       eval(STYLE_INIT_SCRIPT);
 
       expect(document.documentElement.getAttribute("data-style")).toBe("classic");
@@ -314,7 +311,6 @@ describe("StyleProvider & useThemeStyle", () => {
       localStorage.setItem(STYLE_STORAGE_KEY, "aurora");
       document.documentElement.removeAttribute("data-style");
 
-      // eslint-disable-next-line no-eval
       eval(STYLE_INIT_SCRIPT);
 
       expect(document.documentElement.getAttribute("data-style")).toBe("classic");
@@ -324,7 +320,6 @@ describe("StyleProvider & useThemeStyle", () => {
       localStorage.removeItem(STYLE_STORAGE_KEY);
       document.documentElement.removeAttribute("data-style");
 
-      // eslint-disable-next-line no-eval
       eval(STYLE_INIT_SCRIPT);
 
       expect(document.documentElement.getAttribute("data-style")).toBe("classic");
@@ -337,7 +332,6 @@ describe("StyleProvider & useThemeStyle", () => {
       });
 
       expect(() => {
-        // eslint-disable-next-line no-eval
         eval(STYLE_INIT_SCRIPT);
       }).not.toThrow();
 

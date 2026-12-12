@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/data/empty-state";
@@ -16,6 +17,8 @@ import { isAiReaderEnabled } from "@/features/records/ai-flag";
 import { RecordsRealtime } from "@/features/records/components/records-realtime";
 import { RecordsTable } from "@/features/records/components/records-table";
 import { listCertificateOptions, listRecords } from "@/features/records/queries";
+
+export const metadata: Metadata = { title: "My learning" };
 
 const MY_LEARNING_DESCRIPTION = "Your certificates, and the courses and exams you are working on.";
 

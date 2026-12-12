@@ -80,11 +80,11 @@ export function SkillDetailDialog({ skill, onOpenChange, onOpenAssess }: SkillDe
                 <a
                   href={proof.credentialUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
                 >
                   Check certificate
-                  <ExternalLink className="size-3" aria-hidden />
+                  <ExternalLink className="size-3" aria-hidden="true" />
                 </a>
               )}
             </div>

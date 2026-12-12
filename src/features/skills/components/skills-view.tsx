@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { LayoutGrid, Table } from "lucide-react";
 import { toast } from "sonner";
 import { calculateSkillStats, filterSkills, getCategoryCounts, rateSkill, sortSkills } from "../metrics";
@@ -15,18 +16,20 @@ import type {
   SkillVerificationFilter,
 } from "../types";
 import { SkillAssessmentDialog, type SkillAssessmentUpdate } from "./skill-assessment-dialog";
-import { SkillBatchAssessDialog } from "./skill-batch-assess-dialog";
 import { SkillCard } from "./skill-card";
 import { SkillDetailDialog } from "./skill-detail-dialog";
-import { SkillLevelGuide } from "./skill-level-guide";
 import { SKILL_STATUS_LABEL } from "./skill-status";
 import { SkillsHeader } from "./skills-header";
 import { SkillTable } from "./skill-table";
 import { EmptyState } from "@/components/data/empty-state";
 import { FilterBar } from "@/components/data/filter-bar";
 import { OptionSelect, type SelectOption } from "@/components/option-select";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+
+const SkillLevelGuide = dynamic(() => import("./skill-level-guide").then((m) => m.SkillLevelGuide));
+const SkillBatchAssessDialog = dynamic(() => import("./skill-batch-assess-dialog").then((m) => m.SkillBatchAssessDialog));
 
 const STATUS_OPTIONS: SelectOption[] = [
   { id: "all", name: "All statuses" },
@@ -136,6 +139,13 @@ export function SkillsView({ initialSkills = SEED_SKILLS, benchmark = SEED_ROLE_
 
   return (
     <div className="flex min-w-0 flex-col gap-8">
+      <Alert role="status">
+        <AlertTitle>Preview mode</AlertTitle>
+        <AlertDescription>
+          This page uses sample skill data. Changes are kept only until you reload the page.
+        </AlertDescription>
+      </Alert>
+
       <SkillsHeader
         stats={stats}
         benchmark={benchmark}
@@ -166,6 +176,9 @@ export function SkillsView({ initialSkills = SEED_SKILLS, benchmark = SEED_ROLE_
             onClear={clearFilters}
           >
             <div className="w-40">
+              <label htmlFor="skills-status" className="sr-only">
+                Filter by status
+              </label>
               <OptionSelect
                 id="skills-status"
                 value={status}
@@ -175,6 +188,9 @@ export function SkillsView({ initialSkills = SEED_SKILLS, benchmark = SEED_ROLE_
               />
             </div>
             <div className="w-44">
+              <label htmlFor="skills-sort" className="sr-only">
+                Sort skills
+              </label>
               <OptionSelect
                 id="skills-sort"
                 value={sortBy}
@@ -198,7 +214,7 @@ export function SkillsView({ initialSkills = SEED_SKILLS, benchmark = SEED_ROLE_
                   viewMode === mode && "bg-card text-foreground",
                 )}
               >
-                <Icon className="size-3.5" aria-hidden />
+                <Icon className="size-3.5" aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -231,8 +247,16 @@ export function SkillsView({ initialSkills = SEED_SKILLS, benchmark = SEED_ROLE_
         )}
       </section>
 
-      <SkillLevelGuide open={guideOpen} onOpenChange={setGuideOpen} />
-      <SkillBatchAssessDialog open={batchOpen} onOpenChange={setBatchOpen} skills={allSkills} requiredSkillIds={profileIds} onSave={handleBatchSave} />
+      {guideOpen && <SkillLevelGuide open={guideOpen} onOpenChange={setGuideOpen} />}
+      {batchOpen && (
+        <SkillBatchAssessDialog
+          open={batchOpen}
+          onOpenChange={setBatchOpen}
+          skills={allSkills}
+          requiredSkillIds={profileIds}
+          onSave={handleBatchSave}
+        />
+      )}
       <SkillDetailDialog
         skill={detailSkill}
         onOpenChange={(open) => !open && setDetailSkill(null)}

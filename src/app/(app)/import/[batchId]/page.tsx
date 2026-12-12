@@ -1,8 +1,19 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/queries";
 import { BatchPreview } from "@/features/import/components/batch-preview";
 import { getImportBatch, listImportRows, loadExistingNames } from "@/features/import/queries";
 import { batchIdSchema } from "@/features/import/schema";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ batchId: string }>;
+}): Promise<Metadata> {
+  const { batchId } = await params;
+  batchIdSchema.safeParse({ batchId });
+  return { title: "Import preview" };
+}
 
 export default async function ImportBatchPage({ params }: { params: Promise<{ batchId: string }> }) {
   const user = await getCurrentUser();

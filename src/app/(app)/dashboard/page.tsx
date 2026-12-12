@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
@@ -13,6 +14,8 @@ import {
   loadManagerDashboard,
   loadMemberDashboard,
 } from "@/features/dashboard/load";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ guide?: string | string[] }> }) {
   const user = await getCurrentUser();

@@ -21,6 +21,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Auth forms validation and input preservation", () => {
+  it("LoginForm shows admin reset-link guidance", () => {
+    render(<LoginForm />);
+    expect(screen.getByText("Forgot your password? Ask your admin for a reset link.")).toBeTruthy();
+  });
+
   it("LoginForm uses noValidate, shows * Required, preserves email on invalid email submit, and marks only Email invalid", async () => {
     const { container } = render(<LoginForm />);
     expect(container.querySelector("form")?.hasAttribute("novalidate")).toBe(true);
@@ -86,7 +91,9 @@ describe("Auth forms validation and input preservation", () => {
     await userEvent.type(confirm, "new-password-1");
     await userEvent.click(screen.getByRole("button", { name: "Change password" }));
 
-    expect(await screen.findByText("The current password is not correct.")).toBeTruthy();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("The current password is not correct.");
+    expect(alert.getAttribute("data-slot")).toBe("field-error");
     expect(current.value).toBe("old-pass");
     expect(current.getAttribute("aria-invalid")).toBe("true");
     expect(pwd.getAttribute("aria-invalid")).toBeNull();
@@ -96,5 +103,35 @@ describe("Auth forms validation and input preservation", () => {
     await waitFor(() => expect(current.value).toBe(""));
     expect(pwd.value).toBe("");
     expect(confirm.value).toBe("");
+  });
+
+  it("ChangePasswordForm renders client-side validation and form-level server errors via FieldError", async () => {
+    render(<ChangePasswordForm />);
+
+    const current = screen.getByLabelText(/^Current password/) as HTMLInputElement;
+    const pwd = screen.getByLabelText(/^New password/) as HTMLInputElement;
+    const confirm = screen.getByLabelText(/^Confirm new password/) as HTMLInputElement;
+
+    await userEvent.type(current, "old-pass");
+    await userEvent.type(pwd, "new-password-1");
+    await userEvent.type(confirm, "different-pass");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    const validationAlert = await screen.findByRole("alert");
+    expect(validationAlert.getAttribute("data-slot")).toBe("field-error");
+    expect(validationAlert.textContent).toContain("The two passwords do not match");
+    expect(changePassword).not.toHaveBeenCalled();
+
+    vi.mocked(changePassword).mockResolvedValueOnce({
+      ok: false,
+      error: "Could not change your password right now.",
+    });
+    await userEvent.clear(confirm);
+    await userEvent.type(confirm, "new-password-1");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    const serverAlert = await screen.findByRole("alert");
+    expect(serverAlert.getAttribute("data-slot")).toBe("field-error");
+    expect(serverAlert.textContent).toContain("Could not change your password right now.");
   });
 });

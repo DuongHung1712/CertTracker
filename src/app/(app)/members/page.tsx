@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { getCurrentUser } from "@/features/auth/queries";
@@ -7,6 +8,8 @@ import { settle } from "@/features/dashboard/settle";
 import { ImportMembersDialog } from "@/features/members/components/import-members-dialog";
 import { MembersTable } from "@/features/members/components/members-table";
 import { listMemberScopes, listMembers, listTeamOptionsForCurrentUser, type MemberScope } from "@/features/members/queries";
+
+export const metadata: Metadata = { title: "Members" };
 
 export default async function MembersPage({
   searchParams,

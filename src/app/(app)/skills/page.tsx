@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/data/empty-state";
 import { getCurrentUser } from "@/features/auth/queries";
 import { SkillsView } from "@/features/skills/components/skills-view";
+
+export const metadata: Metadata = { title: "My skills" };
 
 const SKILLS_DESCRIPTION = "Rate each skill from 0 to 5 and back it up with certificates.";
 
