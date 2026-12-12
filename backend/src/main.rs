@@ -1,0 +1,42 @@
+#![forbid(unsafe_code)]
+
+use std::net::SocketAddr;
+
+use certtracker_backend::build_router;
+use certtracker_backend::config::Config;
+use certtracker_backend::state::AppState;
+use tokio::net::TcpListener;
+use tracing_subscriber::EnvFilter;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let env_filter = EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| EnvFilter::new("certtracker_backend=info,tower_http=info"));
+    tracing_subscriber::fmt()
+        .with_env_filter(env_filter)
+        .json()
+        .init();
+
+    let config = Config::from_env()?;
+    let port = config.be_port;
+    let state = AppState::live(config)?;
+    let router = build_router(state);
+
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let listener = TcpListener::bind(addr).await?;
+    tracing::info!(%addr, "certtracker-backend listening");
+
+    axum::serve(listener, router)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    ctrl_c.await;
+    tracing::info!("shutdown signal received");
+}
