@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { RequiredMark } from "@/components/required-mark";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FieldError } from "@/components/ui/field";
 import { PasswordInput } from "@/components/password-input";
 import { Label } from "@/components/ui/label";
 import { changePassword, type ChangePasswordState } from "@/features/auth/actions";
@@ -17,14 +18,6 @@ const FIELDS = [
 ] as const;
 
 const EMPTY_VALUES = { currentPassword: "", password: "", confirmPassword: "" };
-
-function ErrorText({ message }: { message: string }) {
-  return (
-    <p id="change-password-error" role="alert" className="text-sm font-medium text-destructive">
-      {message}
-    </p>
-  );
-}
 
 async function submitChangePassword(_prev: ChangePasswordState | null, formData: FormData): Promise<ChangePasswordState | null> {
   const parsed = changePasswordSchema.safeParse({
@@ -94,11 +87,11 @@ export function ChangePasswordForm() {
                     At least 8 characters
                   </p>
                 )}
-                {invalid && failure && <ErrorText message={failure.error} />}
+                {invalid && failure && <FieldError id="change-password-error">{failure.error}</FieldError>}
               </div>
             );
           })}
-          {failure && !errorField && <ErrorText message={failure.error} />}
+          {failure && !errorField && <FieldError id="change-password-error">{failure.error}</FieldError>}
           <Button type="submit" size="lg" className="w-fit font-medium" disabled={pending}>
             {pending ? "Saving…" : "Change password"}
           </Button>

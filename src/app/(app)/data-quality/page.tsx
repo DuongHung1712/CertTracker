@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { getCurrentUser } from "@/features/auth/queries";
@@ -6,6 +7,8 @@ import { settle } from "@/features/dashboard/settle";
 import { DataQualityTable, type DataQualityFilter } from "@/features/data-quality/components/data-quality-table";
 import { listDataQualityIssues } from "@/features/data-quality/queries";
 import { ISSUE_TYPES, type IssueType } from "@/features/data-quality/schema";
+
+export const metadata: Metadata = { title: "Data quality" };
 
 function parseInitialFilter(raw: string | string[] | undefined): DataQualityFilter {
   const value = Array.isArray(raw) ? raw[0] : raw;

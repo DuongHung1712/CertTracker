@@ -240,7 +240,79 @@ describe("proxy", () => {
     const response = await updateSession(request("/api/export/records"));
 
     expect(redirectPath(response)).toBe("/login");
+    expect(new URL(response.headers.get("location")!).searchParams.get("next")).toBeNull();
   });
+
+  it.each(["PUT", "PATCH", "DELETE"])(
+    "returns 401 JSON with no-store for an unauthenticated %s request to /api/*",
+    async (method) => {
+      claims = null;
+      serverUser = null;
+      const { updateSession } = await loadModules();
+
+      const response = await updateSession(request("/api/import/parse", { method }));
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({
+        error: "Your session has expired. Sign in again and retry.",
+      });
+    },
+  );
+
+  it("returns 401 JSON with no-store when getUser() throws on POST /api/records/ai-read", async () => {
+    serverError = new Error("auth upstream unreachable");
+    const { updateSession } = await loadModules();
+
+    const response = await updateSession(request("/api/records/ai-read", { method: "POST" }));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      error: "Your session has expired. Sign in again and retry.",
+    });
+  });
+
+  it.each(["/api/records/ai-read", "/api/import/parse"])(
+    "returns 401 JSON with no-store for an unauthenticated POST to %s",
+    async (path) => {
+      claims = null;
+      serverUser = null;
+      const { updateSession } = await loadModules();
+
+      const response = await updateSession(request(path, { method: "POST" }));
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(await response.json()).toEqual({
+        error: "Your session has expired. Sign in again and retry.",
+      });
+    },
+  );
+
+  it.each(["/api/records/ai-read", "/api/import/parse"])(
+    "returns 401 JSON with no-store and preserves rotated cookies for a revoked session POST to %s",
+    async (path) => {
+      // JWT claims still exist, but Auth server rejects the revoked session.
+      claims = { sub: "user-1" };
+      serverUser = null;
+      rotatesSession = true;
+      const { updateSession } = await loadModules();
+
+      const response = await updateSession(request(path, { method: "POST" }));
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("set-cookie")).toContain(`sb-test-auth=${ROTATED_COOKIE_VALUE}`);
+      expect(await response.json()).toEqual({
+        error: "Your session has expired. Sign in again and retry.",
+      });
+    },
+  );
 
   it.each([["signed out", null], ["signed in", { sub: "user-1" }]])(
     "leaves /set-password alone for a %s visitor: the one-time token in the link authenticates it",
@@ -257,16 +329,70 @@ describe("proxy", () => {
     },
   );
 
-  it("skips auth entirely for cron routes", async () => {
+  it("skips auth entirely for cron routes on GET and POST", async () => {
     claims = null;
+    serverUser = null;
     const { updateSession } = await loadModules();
 
-    const response = await updateSession(request("/api/cron/expiry-alerts"));
+    for (const method of ["GET", "POST"] as const) {
+      const response = await updateSession(request("/api/cron/expiry-alerts", { method }));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("location")).toBeNull();
+    }
+    expect(authServerCalls).not.toHaveBeenCalled();
+    expect(claimsCalls).not.toHaveBeenCalled();
+  });
+
+  it("still redirects unauthenticated GET /api/records/[id]/evidence to /login", async () => {
+    claims = null;
+    serverUser = null;
+    const { updateSession } = await loadModules();
+
+    const response = await updateSession(request("/api/records/00000000-0000-0000-0000-000000000001/evidence"));
+
+    expect(response.status).toBe(307);
+    expect(redirectPath(response)).toBe("/login");
+  });
+
+  it.each([["signed out", null], ["signed in", { sub: "user-1" }]])(
+    "skips auth entirely for /api/health when %s",
+    async (_name, session) => {
+      claims = session;
+      serverUser = session && { id: "user-1", email: "manager@certtracker.test" };
+      const { updateSession } = await loadModules();
+
+      const response = await updateSession(request("/api/health"));
+
+      expect(response.headers.get("location")).toBeNull();
+      expect(authServerCalls).not.toHaveBeenCalled();
+      expect(claimsCalls).not.toHaveBeenCalled();
+    },
+  );
+
+  it("skips auth for /api/health even with query parameters", async () => {
+    claims = null;
+    serverUser = null;
+    const { updateSession } = await loadModules();
+
+    const response = await updateSession(request("/api/health?probe=1"));
 
     expect(response.headers.get("location")).toBeNull();
     expect(authServerCalls).not.toHaveBeenCalled();
     expect(claimsCalls).not.toHaveBeenCalled();
   });
+
+  it.each(["/api/health/extra", "/api/healthcheck"])(
+    "does not bypass auth for non-exact health-like path %s",
+    async (path) => {
+      claims = null;
+      serverUser = null;
+      const { updateSession } = await loadModules();
+
+      const response = await updateSession(request(path));
+
+      expect(redirectPath(response)).toBe("/login");
+    },
+  );
 });
 
 const signedOutVisit = () => {

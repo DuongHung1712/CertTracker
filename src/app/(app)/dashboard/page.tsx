@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/data/empty-state";
@@ -12,6 +13,8 @@ import {
 } from "@/features/dashboard/load";
 import { ProductTour } from "@/features/tour/components/product-tour";
 import { dashboardTourSteps } from "@/features/tour/steps";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ tour?: string | string[] }> }) {
   const user = await getCurrentUser();

@@ -93,6 +93,9 @@ export function LoginForm({ next = null, defaultEmail = "" }: { next?: string | 
       >
         {pending ? "Signing in…" : "Sign in"}
       </Button>
+      <p className="text-caption text-center text-muted-foreground">
+        Forgot your password? Ask your admin for a reset link.
+      </p>
     </form>
   );
 }

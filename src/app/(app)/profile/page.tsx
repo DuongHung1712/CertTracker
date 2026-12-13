@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { getCurrentUser } from "@/features/auth/queries";
@@ -9,6 +10,8 @@ import { settle } from "@/features/dashboard/settle";
 import { AccountCard } from "@/features/profile/components/account-card";
 import { ScopeCard } from "@/features/profile/components/scope-card";
 import { getMyProfile } from "@/features/profile/queries";
+
+export const metadata: Metadata = { title: "Profile" };
 
 export default async function ProfilePage() {
   const user = await getCurrentUser();

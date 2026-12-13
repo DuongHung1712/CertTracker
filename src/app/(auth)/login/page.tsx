@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Logo } from "@/components/app-shell/logo";
 import { safeNextPath } from "@/lib/safe-next-path";
 import { LoginForm } from "@/features/auth/components/login-form";
 import { PasswordSetFeedback } from "@/features/auth/components/password-set-feedback";
 import { StyleToggle } from "@/components/app-shell/style-toggle";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ passwordSet?: string; next?: string; email?: string }> }) {
   const { passwordSet, next, email } = await searchParams;

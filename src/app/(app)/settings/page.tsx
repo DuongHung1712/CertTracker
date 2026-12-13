@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { AiReaderSettings } from "@/features/ai/components/ai-reader-settings";
@@ -10,6 +11,8 @@ import { settle } from "@/features/dashboard/settle";
 import { NotificationRuns } from "@/features/notifications/components/notification-runs";
 import { listNotificationRuns } from "@/features/notifications/queries";
 import { emailSetupStatus } from "@/features/notifications/runs";
+
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await getCurrentUser();
