@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { getCurrentUser } from "@/features/auth/queries";
@@ -6,40 +7,41 @@ import { settle } from "@/features/dashboard/settle";
 import { DcSection } from "@/features/organizations/components/dc-section";
 import { ProgramSection } from "@/features/organizations/components/program-section";
 import { TeamSection } from "@/features/organizations/components/team-section";
-import { listDcs, listManagerCandidates, listPrograms, listScopeManagerIds, listTeams } from "@/features/organizations/queries";
+import { listAllScopeManagerIds, listDcs, listManagerCandidates, listPrograms, listTeams } from "@/features/organizations/queries";
+
+export const metadata: Metadata = { title: "Organisation" };
 
 export default async function OrgPage() {
   const user = await getCurrentUser();
   // UX only: RLS already limits writes to admins; the menu shows this page to admins only.
   if (user?.role !== "admin") redirect("/dashboard");
-  const [dcs, programRows, teamRows, candidates] = await Promise.all([
+  const [dcs, programRows, teamRows, candidates, scopeManagers] = await Promise.all([
     settle(listDcs()),
     settle(listPrograms()),
     settle(listTeams()),
     settle(listManagerCandidates()),
+    settle(listAllScopeManagerIds()),
   ]);
-  const [programs, teams] = await Promise.all([
-    programRows.ok
-      ? settle(
-          Promise.all(
-            programRows.data.map(async (program) => ({
-              ...program,
-              managerIds: await listScopeManagerIds({ kind: "program", id: program.id }),
-            })),
-          ),
-        )
-      : Promise.resolve(programRows),
-    teamRows.ok
-      ? settle(
-          Promise.all(
-            teamRows.data.map(async (team) => ({
-              ...team,
-              managerIds: await listScopeManagerIds({ kind: "team", id: team.id }),
-            })),
-          ),
-        )
-      : Promise.resolve(teamRows),
-  ]);
+  const programs =
+    programRows.ok && scopeManagers.ok
+      ? {
+          ok: true as const,
+          data: programRows.data.map((program) => ({
+            ...program,
+            managerIds: scopeManagers.data.programManagers.get(program.id) ?? [],
+          })),
+        }
+      : { ok: false as const };
+  const teams =
+    teamRows.ok && scopeManagers.ok
+      ? {
+          ok: true as const,
+          data: teamRows.data.map((team) => ({
+            ...team,
+            managerIds: scopeManagers.data.teamManagers.get(team.id) ?? [],
+          })),
+        }
+      : { ok: false as const };
   // A section that needs a failed dependency shows an error, never an empty list that reads as "no data".
   return (
     <div className="flex min-w-0 flex-col gap-8">

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { getCurrentUser } from "@/features/auth/queries";
@@ -8,6 +9,8 @@ import { ColumnsGuide } from "@/features/import/components/columns-guide";
 import { BatchHistory } from "@/features/import/components/batch-history";
 import { ImportUploadForm } from "@/features/import/components/import-upload-form";
 import { listImportBatches } from "@/features/import/queries";
+
+export const metadata: Metadata = { title: "Import / Export" };
 
 export default async function ImportPage() {
   const user = await getCurrentUser();

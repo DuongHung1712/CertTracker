@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { EmptyState } from "@/components/data/empty-state";
@@ -19,6 +20,8 @@ import { listCertificateOptions, listRecords } from "@/features/records/queries"
 import { ProductTour } from "@/features/tour/components/product-tour";
 import { TourReplayButton } from "@/features/tour/components/tour-replay-button";
 import { myLearningTourSteps } from "@/features/tour/steps";
+
+export const metadata: Metadata = { title: "My learning" };
 
 const MY_LEARNING_DESCRIPTION = "Your certificates, and the courses and exams you are working on.";
 

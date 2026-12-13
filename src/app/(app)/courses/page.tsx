@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { ExportLinks } from "@/features/export/components/export-links";
 import { CatalogueTabs } from "./catalogue-tabs";
@@ -10,6 +11,8 @@ import { ProviderSection } from "@/features/courses/components/provider-section"
 import { listCertTypes, listCourses, listProviders } from "@/features/courses/queries";
 import { SectionError } from "@/features/dashboard/components/section";
 import { settle } from "@/features/dashboard/settle";
+
+export const metadata: Metadata = { title: "Catalogue" };
 
 export default async function CataloguePage({
   searchParams,

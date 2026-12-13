@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/app-shell/page-header";
@@ -15,6 +16,8 @@ import { listPendingSkillReviews, listSkillDirectoryMembers, loadSkillsWorkspace
 import { SKILLS_DESCRIPTION } from "@/features/skills/schema";
 
 import type { SkillVerificationFilter } from "@/features/skills/types";
+
+export const metadata: Metadata = { title: "My skills" };
 
 const VALID_STATUS_FILTERS = new Set<SkillVerificationFilter>([
   "all",

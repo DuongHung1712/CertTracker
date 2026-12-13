@@ -25,7 +25,7 @@ vi.mock("@/features/import/components/batch-preview", () => ({
   BatchPreview: ({ batch }: { batch: { fileName: string } }) => <div>Preview: {batch.fileName}</div>,
 }));
 
-const { default: ImportBatchPage } = await import("./page");
+const { default: ImportBatchPage, generateMetadata } = await import("./page");
 
 const BATCH_ID = "5eed0000-0000-0000-0000-00000000d001";
 
@@ -35,8 +35,35 @@ beforeEach(() => {
   getCurrentUser.mockResolvedValue({ id: "u-admin", email: "admin@example.com", role: "admin", memberId: null });
 });
 
-describe("ImportBatchPage error resilience (TC-28)", () => {
-  it("renders SectionError when getImportBatch throws instead of calling notFound", async () => {
+describe("ImportBatchPage", () => {
+  it("generates Import preview metadata without querying batch data", async () => {
+    await expect(generateMetadata({ params: Promise.resolve({ batchId: "not-a-uuid" }) })).resolves.toEqual({
+      title: "Import preview",
+    });
+    expect(getImportBatch).not.toHaveBeenCalled();
+  });
+
+  it("redirects non-admin users to /dashboard", async () => {
+    getCurrentUser.mockResolvedValueOnce({
+      id: "member-1",
+      email: "member@example.com",
+      role: "member",
+      memberId: "m-1",
+    });
+
+    await expect(ImportBatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) })).rejects.toThrow(
+      "redirect:/dashboard",
+    );
+  });
+
+  it("triggers notFound() for a non-UUID batchId before querying the database", async () => {
+    await expect(ImportBatchPage({ params: Promise.resolve({ batchId: "not-a-uuid" }) })).rejects.toThrow(
+      "NEXT_NOT_FOUND",
+    );
+    expect(getImportBatch).not.toHaveBeenCalled();
+  });
+
+  it("renders SectionError when getImportBatch throws instead of calling notFound (TC-28)", async () => {
     getImportBatch.mockRejectedValueOnce(new Error("DB timeout"));
 
     const html = renderToStaticMarkup(await ImportBatchPage({ params: Promise.resolve({ batchId: BATCH_ID }) }));

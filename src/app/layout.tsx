@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { StyleProvider, STYLE_INIT_SCRIPT } from "@/components/style-provider";
+import { getAppOrigin } from "@/lib/env";
 import "./globals.css";
 
 const geistSans = Be_Vietnam_Pro({
@@ -18,8 +19,19 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CertTracker",
+  metadataBase: getAppOrigin(),
+  title: {
+    default: "CertTracker",
+    template: "%s | CertTracker",
+  },
   description: "Certificate tracking for your team",
+  robots: { index: false, follow: false },
+  openGraph: {
+    title: "CertTracker",
+    description: "Certificate tracking for your team",
+    type: "website",
+    siteName: "CertTracker",
+  },
   // No `icons` here: an explicit `icons` disables Next's file-convention icons
   // (src/app/icon.svg, src/app/favicon.ico), which are served with cache-busting hashes.
 };

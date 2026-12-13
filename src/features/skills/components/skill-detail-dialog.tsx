@@ -119,7 +119,7 @@ export function SkillDetailDialog({
                   <a
                     href={proof.credentialUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
                   >
                     View certificate
@@ -157,7 +157,7 @@ export function SkillDetailDialog({
               <a
                 href={skill.evidenceFileUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
               >
                 View file
@@ -176,7 +176,7 @@ export function SkillDetailDialog({
               <a
                 href={skill.evidenceUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
               >
                 Open link

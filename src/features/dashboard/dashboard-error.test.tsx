@@ -40,6 +40,7 @@ it("renders SectionError for a failed tab and never shows 'No data yet'", () => 
     // Must show SectionError for the failed tab
     expect(html).toContain('Could not load &quot;By team&quot;');
     expect(html).toContain("Reload the page to try again.");
+    expect(html).toContain("Reload page");
 
     // Must never show empty state "No data yet" when the query failed
     expect(html).not.toContain("No data yet");

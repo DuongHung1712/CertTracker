@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Logo } from "@/components/app-shell/logo";
 import { StyleToggle } from "@/components/app-shell/style-toggle";
 import { SetPasswordForm } from "@/features/auth/components/set-password-form";
+
+export const metadata: Metadata = { title: "Set password" };
 
 export default async function SetPasswordPage({
   searchParams,

@@ -55,3 +55,30 @@ export async function listScopeManagerIds(scope: ManagerScope): Promise<string[]
   if (error) throw new Error(error.message);
   return data.map((row) => row.user_id);
 }
+
+/** All manager user_ids grouped by program_id and team_id in a single query. */
+export async function listAllScopeManagerIds(): Promise<{
+  programManagers: Map<string, string[]>;
+  teamManagers: Map<string, string[]>;
+}> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("manager_scopes")
+    .select("user_id, program_id, team_id");
+  if (error) throw new Error(error.message);
+  const programManagers = new Map<string, string[]>();
+  const teamManagers = new Map<string, string[]>();
+  for (const row of data) {
+    if (row.program_id) {
+      const list = programManagers.get(row.program_id) ?? [];
+      list.push(row.user_id);
+      programManagers.set(row.program_id, list);
+    }
+    if (row.team_id) {
+      const list = teamManagers.get(row.team_id) ?? [];
+      list.push(row.user_id);
+      teamManagers.set(row.team_id, list);
+    }
+  }
+  return { programManagers, teamManagers };
+}

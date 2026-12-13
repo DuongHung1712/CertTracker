@@ -1,4 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ReloadButton } from "@/features/dashboard/components/reload-button";
 
 export function Section({
   title,
@@ -26,6 +27,9 @@ export function SectionError({ title }: { title: string }) {
     <Alert variant="destructive">
       <AlertTitle>{`Could not load "${title}"`}</AlertTitle>
       <AlertDescription>Reload the page to try again. If it keeps failing, ask your admin.</AlertDescription>
+      <div className="mt-2">
+        <ReloadButton />
+      </div>
     </Alert>
   );
 }
