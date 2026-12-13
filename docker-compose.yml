@@ -1,0 +1,19 @@
+services:
+  web:
+    image: ${IMAGE_NAME:-certtracker-web}:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - path: ${ENV_FILE:-.env.production}
+        required: false
+    environment:
+      NODE_ENV: production
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+    restart: unless-stopped

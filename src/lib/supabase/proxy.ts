@@ -8,6 +8,7 @@ import type { Database } from "@/types/database";
 const PUBLIC_PATHS = ["/login"];
 // Skipped by the session check: a "use server" module imported into the /set-password tree would bypass it (only signIn, signOut and setPassword are reachable there today).
 const SET_PASSWORD_PATH = "/set-password";
+const HEALTH_PATH = "/api/health";
 const SESSION_MISSING = "AuthSessionMissingError";
 
 // Name and message only: never the request, a cookie or a token.
@@ -22,8 +23,12 @@ function logReturnedAuthError(error: Error | null) {
 }
 
 export async function updateSession(request: NextRequest) {
-  // Authenticated inside by CRON_SECRET or the link's one-time token; no session, no login redirect (and no /dashboard bounce).
-  if (isCronPath(request.nextUrl.pathname) || request.nextUrl.pathname === SET_PASSWORD_PATH) {
+  // Authenticated inside by CRON_SECRET or the link's one-time token, or unauthenticated container health probe; no session, no login redirect (and no /dashboard bounce).
+  if (
+    isCronPath(request.nextUrl.pathname) ||
+    request.nextUrl.pathname === SET_PASSWORD_PATH ||
+    request.nextUrl.pathname === HEALTH_PATH
+  ) {
     return NextResponse.next({ request });
   }
 

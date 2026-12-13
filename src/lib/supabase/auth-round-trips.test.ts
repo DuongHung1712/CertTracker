@@ -353,6 +353,46 @@ describe("proxy", () => {
     expect(response.status).toBe(307);
     expect(redirectPath(response)).toBe("/login");
   });
+
+  it.each([["signed out", null], ["signed in", { sub: "user-1" }]])(
+    "skips auth entirely for /api/health when %s",
+    async (_name, session) => {
+      claims = session;
+      serverUser = session && { id: "user-1", email: "manager@certtracker.test" };
+      const { updateSession } = await loadModules();
+
+      const response = await updateSession(request("/api/health"));
+
+      expect(response.headers.get("location")).toBeNull();
+      expect(authServerCalls).not.toHaveBeenCalled();
+      expect(claimsCalls).not.toHaveBeenCalled();
+    },
+  );
+
+  it("skips auth for /api/health even with query parameters", async () => {
+    claims = null;
+    serverUser = null;
+    const { updateSession } = await loadModules();
+
+    const response = await updateSession(request("/api/health?probe=1"));
+
+    expect(response.headers.get("location")).toBeNull();
+    expect(authServerCalls).not.toHaveBeenCalled();
+    expect(claimsCalls).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/health/extra", "/api/healthcheck"])(
+    "does not bypass auth for non-exact health-like path %s",
+    async (path) => {
+      claims = null;
+      serverUser = null;
+      const { updateSession } = await loadModules();
+
+      const response = await updateSession(request(path));
+
+      expect(redirectPath(response)).toBe("/login");
+    },
+  );
 });
 
 const signedOutVisit = () => {
