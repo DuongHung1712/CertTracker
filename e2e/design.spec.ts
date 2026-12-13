@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { signIn } from "./helpers";
 
 test("design showcase renders tokens and components", async ({ page }) => {

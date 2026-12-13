@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -77,6 +77,7 @@ export function EntityCombobox({
   const groups = useMemo(() => (grouped ? groupOptions(options) : []), [grouped, options]);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const popupOpenRef = useRef(false);
 
   const renderItem = (option: ComboboxOption) => (
     <ComboboxItem key={option.id} value={option}>
@@ -92,8 +93,26 @@ export function EntityCombobox({
     <Combobox<ComboboxOption>
       items={grouped ? groups : options}
       value={selected}
-      onValueChange={(option) => onChange(option?.id ?? "")}
-      onInputValueChange={(q) => setSearchQuery(q)}
+      onOpenChange={(nextOpen) => {
+        popupOpenRef.current = nextOpen;
+      }}
+      onValueChange={(option, details) => {
+        // When the popup is closed, Escape must bubble to the enclosing Sheet/Dialog instead of clearing the selected value.
+        if (!popupOpenRef.current && details.reason === "escape-key") {
+          details.cancel();
+          details.allowPropagation();
+          return;
+        }
+        onChange(option?.id ?? "");
+      }}
+      onInputValueChange={(q, details) => {
+        if (!popupOpenRef.current && details.reason === "escape-key") {
+          details.cancel();
+          details.allowPropagation();
+          return;
+        }
+        setSearchQuery(q);
+      }}
       itemToStringLabel={(option) => option.label}
       isItemEqualToValue={(a, b) => a.id === b.id}
       filter={matches}

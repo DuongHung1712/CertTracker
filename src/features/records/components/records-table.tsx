@@ -13,7 +13,6 @@ import { EXPIRY_STATUSES, expiryMeta } from "@/components/status/expiry";
 import { ExpiryBadge } from "@/components/status/expiry-badge";
 import { NO_TEAM_LABEL } from "@/components/status/labels";
 import { ApprovalBadge, CatalogueStatusBadge } from "@/components/status/record-status";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -32,6 +31,7 @@ import type { CertificateChoice } from "@/features/records/certificate-course";
 import type { RecordRow } from "@/features/records/queries";
 import { MAX_BULK_DELETE, reviewSchema } from "@/features/records/schema";
 import { formatDate } from "@/lib/format";
+import { RequiredMark } from "@/components/required-mark";
 import { pluralize } from "@/lib/plural";
 import { foldText } from "@/lib/text";
 import { cn } from "@/lib/utils";
@@ -44,7 +44,7 @@ const APPROVAL_FILTER_LABEL: Record<ApprovalState, string> = {
 };
 
 const ALL = "all";
-const ADD_HINT = "Passed an exam or finished a course? Add the certificate with its proof.";
+const ADD_HINT = "Passed an exam or finished a course? Add the certificate with its evidence.";
 /** Team filter value for rows without a team (`teamId === null`). */
 const NO_TEAM = "__no_team__";
 
@@ -276,52 +276,77 @@ export function RecordsTable({
       {
         accessorKey: "certificateName",
         header: "Certificate",
-        cell: ({ row }) => (
-          // Name alone on the first line so it gets the width; kind, proposal state and path go underneath.
-          <div className={cn("flex flex-col gap-0.5", isTeam ? "max-w-md" : "max-w-[200px] sm:max-w-md")}>
-            <span className="flex min-w-0">
-              {isTeam ? (
-                <span className="truncate" title={row.original.certificateName}>
-                  {row.original.certificateName}
+        cell: ({ row }) => {
+          const kindLabel = CERTIFICATE_KIND_LABEL[row.original.certificateKind];
+          const path = learningPath(row.original);
+          const subtitle = path ? `${path} · ${kindLabel}` : kindLabel;
+          return (
+            // Name alone on the first line so it gets the width; path, kind and rejected proposal state go underneath.
+            <div className={cn("flex flex-col gap-0.5", isTeam ? "max-w-md" : "max-w-[200px] sm:max-w-md")}>
+              <span className="flex min-w-0">
+                {isTeam ? (
+                  <span className="truncate" title={row.original.certificateName}>
+                    {row.original.certificateName}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="truncate text-left font-medium hover:underline"
+                    title={row.original.certificateName}
+                    onClick={() => {
+                      setEditingId(row.original.id);
+                      setSheetOpen(true);
+                    }}
+                  >
+                    {row.original.certificateName}
+                  </button>
+                )}
+              </span>
+              <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="truncate text-caption text-muted-foreground" title={subtitle}>
+                  {subtitle}
                 </span>
-              ) : (
-                <button
-                  type="button"
-                  className="truncate text-left font-medium hover:underline"
-                  title={row.original.certificateName}
-                  onClick={() => {
-                    setEditingId(row.original.id);
-                    setSheetOpen(true);
-                  }}
-                >
-                  {row.original.certificateName}
-                </button>
-              )}
-            </span>
-            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
-              <Badge variant="secondary" className="shrink-0 rounded-sm">
-                {CERTIFICATE_KIND_LABEL[row.original.certificateKind]}
-              </Badge>
-              <CatalogueStatusBadge status={row.original.certificateCatalogueStatus} />
-              {learningPath(row.original) && (
-                <span className="truncate text-caption text-muted-foreground" title={learningPath(row.original) ?? undefined}>
-                  {learningPath(row.original)}
-                </span>
-              )}
-            </span>
-          </div>
-        ),
+                {/* A waiting row already shows ApprovalBadge "Waiting for approval"; on approved or returned rows, the
+                    pending proposal is the only sign the certificate is not in the catalogue yet. */}
+                {(row.original.certificateCatalogueStatus === "rejected" ||
+                  (row.original.certificateCatalogueStatus === "pending" && row.original.approval !== "waiting")) && (
+                  <CatalogueStatusBadge status={row.original.certificateCatalogueStatus} />
+                )}
+              </span>
+            </div>
+          );
+        },
         meta: isTeam ? undefined : stickyName,
       },
       {
         accessorKey: "approval",
         header: "Status",
-        cell: ({ row }) => (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            {/* A certificate is a result (decision #72): only its approval changes. Expiry has its own column. */}
-            <ApprovalBadge approval={row.original.approval} />
-          </span>
-        ),
+        cell: ({ row }) => {
+          const returnNote = row.original.approval === "returned" ? row.original.approvalNote?.trim() : "";
+          return (
+            <div className="flex flex-col items-start gap-0.5">
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                {/* A certificate is a result (decision #72): only its approval changes. Expiry has its own column. */}
+                <ApprovalBadge approval={row.original.approval} />
+              </span>
+              {returnNote && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <span
+                        tabIndex={0}
+                        className="block max-w-44 truncate text-caption text-muted-foreground"
+                      />
+                    }
+                  >
+                    {returnNote}
+                  </TooltipTrigger>
+                  <TooltipContent>{returnNote}</TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          );
+        },
       },
       {
         id: "expiry",
@@ -399,7 +424,7 @@ export function RecordsTable({
                   <DropdownMenuItem onClick={() => void approve(record)}>
                     Approve{" "}
                     {!record.hasEvidence && !record.certificateUrl && (
-                      <span className="ml-auto text-caption text-muted-foreground">No proof</span>
+                      <span className="ml-auto text-caption text-muted-foreground">No evidence</span>
                     )}
                   </DropdownMenuItem>
                 )}
@@ -482,10 +507,10 @@ export function RecordsTable({
   return (
     <div className="flex flex-col gap-3">
       {!isTeam && records.length > 0 && (
-        <Tabs value={kindFilter} onValueChange={(value) => setKindFilter(value as KindFilter)}>
-          <TabsList className="flex w-full flex-wrap gap-1 group-data-horizontal/tabs:h-auto">
+        <Tabs value={kindFilter} onValueChange={(value) => setKindFilter(value as KindFilter)} className="min-w-0 max-w-full">
+          <TabsList className="w-fit max-w-full flex-none gap-1 overflow-x-auto">
             {KIND_FILTERS.map((kind) => (
-              <TabsTrigger key={kind} value={kind}>
+              <TabsTrigger key={kind} value={kind} className="flex-none whitespace-nowrap">
                 {`${KIND_FILTER_LABEL[kind]} (${counts[kind]})`}
               </TabsTrigger>
             ))}
@@ -495,7 +520,7 @@ export function RecordsTable({
       <FilterBar
         search={search}
         onSearchChange={setSearch}
-        searchPlaceholder={isTeam ? "Search by name, code, certificate or course…" : "Search by certificate or course…"}
+        searchPlaceholder={isTeam ? "Search member, team, certificate, course…" : "Search certificate, type, course…"}
         hasActiveFilters={hasActiveFilters}
         onClear={() => {
           setSearch("");
@@ -608,6 +633,7 @@ export function RecordsTable({
         )}
         <Button
           className="ml-auto"
+          data-tour="add-certificate"
           disabled={(certificateOptions.length === 0 && !canPropose) || (isTeam && memberOptions.length === 0)}
           onClick={() => {
             setEditingId(null);
@@ -636,7 +662,7 @@ export function RecordsTable({
           </Button>
         </p>
       )}
-      {!isTeam && <p className="text-caption text-muted-foreground">{ADD_HINT}</p>}
+      {!isTeam && records.length === 0 && <p className="text-caption text-muted-foreground">{ADD_HINT}</p>}
       {selectedIds.length > 0 && (
         <div className="flex items-center gap-2 rounded-lg border bg-muted px-3 py-1.5 text-table" role="region" aria-label="Bulk actions">
           <span>{selectedIds.length} selected</span>
@@ -662,8 +688,8 @@ export function RecordsTable({
               title="Nothing added yet"
               description={
                 isTeam
-                  ? "Add a member's exam certificate or course certificate."
-                  : "Add an exam certificate or course certificate you hold."
+                  ? "Add a member's certificate or course completion."
+                  : "Add a certificate or course completion you hold."
               }
             />
           ) : (
@@ -702,11 +728,14 @@ export function RecordsTable({
           onConfirm={handleReturn}
         >
           <Field data-invalid={!!returnError}>
-            <FieldLabel htmlFor="return-note">What should the member fix?</FieldLabel>
+            <FieldLabel htmlFor="return-note">
+              What should the member fix? <RequiredMark />
+            </FieldLabel>
             <Textarea
               id="return-note"
               value={returnNote}
               maxLength={2000}
+              aria-required="true"
               aria-invalid={!!returnError}
               onChange={(event) => {
                 setReturnNote(event.target.value);

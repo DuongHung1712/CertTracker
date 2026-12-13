@@ -20,6 +20,6 @@ export async function saveAiReaderSettings(input: unknown): Promise<Result<null>
   if (error) return err(error.code === INSUFFICIENT_PRIVILEGE ? "You do not have permission to do this." : "Something went wrong. Try again.");
 
   // The sheet on these pages shows or hides its upload card from the flag.
-  for (const path of ["/settings", "/records", "/me"]) revalidatePath(path);
+  for (const path of ["/settings", "/records", "/me", "/dashboard"]) revalidatePath(path);
   return ok(null);
 }

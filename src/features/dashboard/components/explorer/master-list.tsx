@@ -47,7 +47,7 @@ export function MasterList({
         <div
           role="listbox"
           aria-label={tabLabel}
-          className="flex flex-col gap-2 overflow-y-auto max-h-72 pr-0.5 @2xl:max-h-[560px]"
+          className="flex flex-col gap-2 overflow-y-auto overscroll-contain scroll-py-2 max-h-72 pr-0.5 @2xl:max-h-[560px]"
         >
           {rows.map((row, index) => {
             const isSelected = row.key === activeKey;

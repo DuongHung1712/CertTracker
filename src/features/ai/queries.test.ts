@@ -25,11 +25,11 @@ describe("getAiReaderSettings", () => {
     });
     expect((await getAiReaderSettings())?.provider).toBe("not-configured");
   });
-  it("is null when the caller is not an admin or the call fails", async () => {
+  it("throws when the RPC fails so callers using settle() show SectionError (TC-26)", async () => {
     rpc.mockResolvedValue({ data: null, error: { code: "42501", message: "Only an admin can read this" } });
-    expect(await getAiReaderSettings()).toBeNull();
+    await expect(getAiReaderSettings()).rejects.toThrow("Only an admin can read this");
   });
-  it("is null when the feature row does not exist", async () => {
+  it("is null when the feature row does not exist (TC-24)", async () => {
     rpc.mockResolvedValue({ data: [], error: null });
     expect(await getAiReaderSettings()).toBeNull();
   });

@@ -62,3 +62,7 @@ docs/ui-polish/*.png
 
 # graphify knowledge graph (generated, rebuilt by post-commit hook)
 graphify-out/
+
+# local QA artifacts and database backup dumps
+qa-artifacts/
+backup-*.sql

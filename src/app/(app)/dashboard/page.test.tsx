@@ -17,9 +17,16 @@ vi.mock("next/navigation", () => ({
   }),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
-// The page reads the guide cookies. Any query this test does not mock reaches the Supabase client: it must fail at once (as outside a
+const productTourSpy = vi.fn();
+
+// Any query this test does not mock reaches the Supabase client: it must fail at once (as outside a
 // request) and not try the network, or the page waits for it until the test times out.
-vi.mock("next/headers", () => ({ cookies: async () => ({ has: () => false }) }));
+vi.mock("@/features/tour/components/product-tour", () => ({
+  ProductTour: (props: { tour: string; steps: unknown[]; autoStart: boolean }) => {
+    productTourSpy(props);
+    return null;
+  },
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => {
     throw new Error("no request scope in this test");
@@ -32,9 +39,11 @@ vi.mock("@/features/dashboard/queries", () => ({
   getRanking: () => getRanking(),
 }));
 vi.mock("@/features/records/components/records-realtime", () => ({ RecordsRealtime: () => null }));
+const listMembersMock = vi.fn(async () => []);
+const listTeamOptionsMock = vi.fn(async () => [{ id: "t1", name: "Team Zephyr" }]);
 vi.mock("@/features/members/queries", () => ({
-  listMembers: vi.fn(async () => []),
-  listTeamOptionsForCurrentUser: vi.fn(async () => [{ id: "t1", name: "Team Zephyr" }]),
+  listMembers: () => listMembersMock(),
+  listTeamOptionsForCurrentUser: () => listTeamOptionsMock(),
 }));
 vi.mock("@/features/career/queries", () => ({ getMemberCareer: vi.fn(async () => ({})) }));
 vi.mock("@/features/records/queries", () => ({
@@ -43,6 +52,7 @@ vi.mock("@/features/records/queries", () => ({
   listStudyCourses: vi.fn(async () => []),
 }));
 vi.mock("@/features/learning/queries", () => ({ listLearningItems: vi.fn(async () => []), listCourseOptions: vi.fn(async () => []) }));
+vi.mock("@/features/skills/queries", () => ({ loadMemberSkillSummary: vi.fn(async () => undefined) }));
 // The member view pulls in server actions; the admin path never renders it.
 vi.mock("@/features/dashboard/components/member/member-dashboard-view", () => ({
   MemberDashboardView: () => null,
@@ -104,8 +114,8 @@ const RANKING: RankingRow[] = [
 
 const fail = () => Promise.reject(new Error("boom"));
 
-async function renderPage(): Promise<string> {
-  return renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve({}) }));
+async function renderPage(searchParams: { tour?: string | string[] } = {}): Promise<string> {
+  return renderToStaticMarkup(await DashboardPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
 /** Markup from `<section aria-label="title">` to the end of the page (sections render in a fixed order). */
@@ -119,7 +129,14 @@ const textOf = (markup: string) => markup.replace(/<[^>]+>/g, " ").replace(/\s+/
 
 beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  getCurrentUser.mockResolvedValue({ id: "u1", email: "admin@certtracker.test", role: "admin", memberId: null });
+  productTourSpy.mockClear();
+  getCurrentUser.mockResolvedValue({
+    id: "u1",
+    email: "admin@certtracker.test",
+    role: "admin",
+    memberId: null,
+    toursSeen: ["dashboard"],
+  });
   getDashboardKpis.mockResolvedValue(KPIS);
   getBreakdown.mockImplementation(async (dimension) => ROWS[dimension]);
   getRanking.mockResolvedValue(RANKING);
@@ -184,7 +201,15 @@ describe("DashboardPage error isolation (admin)", () => {
 
 describe("DashboardPage (manager)", () => {
   beforeEach(() => {
-    getCurrentUser.mockResolvedValue({ id: "u2", email: "manager@certtracker.test", role: "manager", memberId: null });
+    listMembersMock.mockResolvedValue([]);
+    listTeamOptionsMock.mockResolvedValue([{ id: "t1", name: "Team Zephyr" }]);
+    getCurrentUser.mockResolvedValue({
+      id: "u2",
+      email: "manager@certtracker.test",
+      role: "manager",
+      memberId: null,
+      toursSeen: ["dashboard"],
+    });
     getRanking.mockClear();
   });
 
@@ -195,5 +220,55 @@ describe("DashboardPage (manager)", () => {
     expect(html).not.toContain("Ranked Person");
     // The anonymous org totals were removed from the manager dashboard.
     expect(html).not.toContain("Across the department");
+  });
+
+  it("uses 'Your teams could not be loaded.' subtitle when managed teams fail (TC-29)", async () => {
+    listTeamOptionsMock.mockRejectedValueOnce(new Error("teams boom"));
+    const html = await renderPage();
+    expect(html).toContain("Your teams could not be loaded.");
+    expect(html).not.toContain("No teams assigned yet.");
+  });
+
+  it("omits '(0 members)' from subtitle when members fail to load (TC-25)", async () => {
+    listMembersMock.mockRejectedValueOnce(new Error("members boom"));
+    const html = await renderPage();
+    expect(html).toContain("You look after Team Zephyr.");
+    expect(html).not.toContain("(0 members)");
+  });
+});
+
+describe("DashboardPage product tour autoStart", () => {
+  it("passes tour='dashboard' and autoStart=false when dashboard is in toursSeen and ?tour=1 is absent", async () => {
+    await renderPage();
+    expect(productTourSpy).toHaveBeenCalledWith({
+      tour: "dashboard",
+      steps: expect.any(Array),
+      autoStart: false,
+    });
+  });
+
+  it("passes autoStart=true when only another tour has been seen", async () => {
+    getCurrentUser.mockResolvedValue({
+      id: "u1",
+      email: "admin@certtracker.test",
+      role: "admin",
+      memberId: null,
+      toursSeen: ["my-learning"],
+    });
+    await renderPage();
+    expect(productTourSpy).toHaveBeenCalledWith({
+      tour: "dashboard",
+      steps: expect.any(Array),
+      autoStart: true,
+    });
+  });
+
+  it("passes autoStart=true when ?tour=1 is present even after dashboard tour was seen", async () => {
+    await renderPage({ tour: "1" });
+    expect(productTourSpy).toHaveBeenCalledWith({
+      tour: "dashboard",
+      steps: expect.any(Array),
+      autoStart: true,
+    });
   });
 });

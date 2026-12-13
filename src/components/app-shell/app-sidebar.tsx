@@ -53,7 +53,13 @@ export function AppSidebar({ role, hasMember }: { role: Role; hasMember: boolean
                 return (
                   <SidebarMenuItem key={item.href}>
                     <SidebarMenuButton
-                      render={<Link href={item.href} aria-current={active ? "page" : undefined} />}
+                      render={
+                        <Link
+                          href={item.href}
+                          data-tour={`nav-${item.href}`}
+                          aria-current={active ? "page" : undefined}
+                        />
+                      }
                       isActive={active}
                       tooltip={item.label}
                     >

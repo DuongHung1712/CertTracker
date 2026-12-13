@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { ADMIN_EMAIL, signIn } from "./helpers";
 import { inviteLink } from "./support/accounts";
 import { acceptInvitation, pilotEmail, removePilotPeople } from "./support/pilot-member";
@@ -26,9 +27,9 @@ function section(page: Page, name: string): Locator {
 /** The value of one KPI tile inside a region ("Overview" unless said otherwise). */
 function tileValue(page: Page, label: string, region = "Overview"): Locator {
   return section(page, region)
-    .locator("dl > div")
+    .locator("ul > li, dl > div")
     .filter({ has: page.getByText(label, { exact: true }) })
-    .locator("dd")
+    .locator("[data-slot=kpi-value], dd")
     .first();
 }
 
@@ -53,7 +54,7 @@ const waitingTile = (page: Page) => section(page, "Overview").getByRole("link", 
 test("admin sees four org-wide tiles, Needs attention, the Explorer and a collapsed ranking", async ({ page }) => {
   await signIn(page, "admin@certtracker.test");
 
-  // The seed holds one valid exam certificate that expires in ~25 days.
+  // The seed holds one valid certificate that expires in ~25 days.
   await expect(waitingTile(page)).toHaveAttribute("href", "/records?approval=waiting");
   await expect(summaryValue(page, "Valid certificates")).toHaveText("1");
   await expect(summaryValue(page, "Expiring in 60 days")).toHaveText("1");
@@ -172,17 +173,16 @@ test("member sees anonymous aggregates only", async ({ page }) => {
   // The certificates list holds results only (decision #72): the planned AWS exam is a learning item, not listed here.
   const certSection = page.getByRole("region", { name: "My certificates" });
   await expect(certSection).toBeVisible();
-  await expect(certSection.getByText("0 exam certificates, 0 course certificates for Lê Minh Châu")).toBeVisible();
+  await expect(certSection.getByText("0 certificates, 0 course completions for Lê Minh Châu")).toBeVisible();
   await expect(certSection.getByRole("button", { name: "Add your first certificate" })).toBeVisible();
   await expect(certSection.getByRole("heading", { name: AWS })).toHaveCount(0);
 
   // Attention banner is hidden when nothing expires within 60 days
   await expect(page.getByRole("complementary", { name: "Certificate attention required" })).toHaveCount(0);
 
-  // Focus area (with integrated next career role) is visible and non-interactive
-  const focusCard = page.getByRole("region", { name: "Focus area (Coming soon)" });
-  await expect(focusCard).toBeVisible();
-  await expect(focusCard).toContainText("Pick the area you want to grow in");
+  // The profile is a compact strip; the "Focus area" placeholder card was removed (QA polish).
+  await expect(page.getByRole("region", { name: "Member profile" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Focus area (Coming soon)" })).toHaveCount(0);
 
   // Sidebar navigation has My skills and Quarterly goals
   await expect(page.getByRole("link", { name: "My skills" })).toBeVisible();

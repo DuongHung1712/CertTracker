@@ -543,10 +543,13 @@ export type Database = {
           created_at: string
           current_level: number
           evidence_note: string | null
+          evidence_path: string | null
+          evidence_url: string | null
           id: string
           last_evaluated_at: string
           manager_endorsement_requested: boolean
           member_id: string
+          review_note: string | null
           reviewed_at: string | null
           reviewed_by: string | null
           skill_id: string
@@ -558,10 +561,13 @@ export type Database = {
           created_at?: string
           current_level?: number
           evidence_note?: string | null
+          evidence_path?: string | null
+          evidence_url?: string | null
           id?: string
           last_evaluated_at?: string
           manager_endorsement_requested?: boolean
           member_id: string
+          review_note?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           skill_id: string
@@ -573,10 +579,13 @@ export type Database = {
           created_at?: string
           current_level?: number
           evidence_note?: string | null
+          evidence_path?: string | null
+          evidence_url?: string | null
           id?: string
           last_evaluated_at?: string
           manager_endorsement_requested?: boolean
           member_id?: string
+          review_note?: string | null
           reviewed_at?: string | null
           reviewed_by?: string | null
           skill_id?: string
@@ -723,6 +732,7 @@ export type Database = {
           created_at: string
           member_id: string | null
           role: Database["public"]["Enums"]["user_role"]
+          tours_seen: string[]
           updated_at: string
           user_id: string
         }
@@ -730,6 +740,7 @@ export type Database = {
           created_at?: string
           member_id?: string | null
           role?: Database["public"]["Enums"]["user_role"]
+          tours_seen?: string[]
           updated_at?: string
           user_id: string
         }
@@ -737,6 +748,7 @@ export type Database = {
           created_at?: string
           member_id?: string | null
           role?: Database["public"]["Enums"]["user_role"]
+          tours_seen?: string[]
           updated_at?: string
           user_id?: string
         }
@@ -892,7 +904,7 @@ export type Database = {
           benchmark_level?: number
           code: string
           created_at?: string
-          description?: string
+          description: string
           domain_id: string
           id?: string
           name: string
@@ -1384,6 +1396,7 @@ export type Database = {
       }
       managed_member_ids: { Args: never; Returns: string[] }
       managed_team_ids: { Args: never; Returns: string[] }
+      mark_tour_seen: { Args: { p_tour: string }; Returns: undefined }
       move_career_role: {
         Args: { p_direction: string; p_id: string }
         Returns: undefined
@@ -1391,6 +1404,7 @@ export type Database = {
       move_open_records_to_learning: { Args: never; Returns: number }
       my_member_id: { Args: never; Returns: string }
       next_member_code: { Args: never; Returns: string }
+      normalize_catalog_text: { Args: { p_text: string }; Returns: string }
       notification_staff: {
         Args: never
         Returns: {

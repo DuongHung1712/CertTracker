@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
+import { cleanup, render as renderDom, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AdminDashboardView } from "@/features/dashboard/components/admin/admin-dashboard-view";
 import type { AdminDashboardData } from "@/features/dashboard/load";
 import { doneRecord } from "@/features/records/__fixtures__/record-row";
@@ -13,6 +16,7 @@ vi.mock("@/features/records/components/records-realtime", () => ({
 beforeAll(() => {
   vi.useFakeTimers({ now: new Date("2026-11-08T03:00:00Z"), toFake: ["Date"] });
 });
+afterEach(cleanup);
 afterAll(() => {
   vi.useRealTimers();
 });
@@ -165,6 +169,29 @@ describe("AdminDashboardView: the four tiles", () => {
     expect(text).toContain("Valid certificates 1 of 1 completed · 100% 3 active members");
   });
 
+  it("rounds the valid rate down so 199/200 shows 99% and 150/200 shows 75% (decision #31)", () => {
+    const html75 = render({ kpis: withKpis({ activeCerts: 150, expiredCerts: 50, doneRecords: 200 }) });
+    expect(textOf(region(html75, "Overview"))).toContain("of 200 completed · 75%");
+
+    const html99 = render({ kpis: withKpis({ activeCerts: 199, expiredCerts: 1, doneRecords: 200 }) });
+    const overview99 = textOf(region(html99, "Overview"));
+    expect(overview99).toContain("of 200 completed · 99%");
+    expect(overview99).not.toContain("100%");
+
+    const html100 = render({ kpis: withKpis({ activeCerts: 200, expiredCerts: 0, doneRecords: 200 }) });
+    expect(textOf(region(html100, "Overview"))).toContain("of 200 completed · 100%");
+  });
+
+  it("offers a unified Export menu with CSV and Excel links in the header", async () => {
+    renderDom(<AdminDashboardView {...DEFAULT_DATA} />);
+    const exportButton = screen.getByRole("button", { name: "Export" });
+    await userEvent.click(exportButton);
+    const csvItem = await screen.findByRole("menuitem", { name: "Export CSV" });
+    const xlsxItem = await screen.findByRole("menuitem", { name: "Export Excel" });
+    expect(csvItem.getAttribute("href")).toBe("/api/export/records?format=csv");
+    expect(xlsxItem.getAttribute("href")).toBe("/api/export/records?format=xlsx");
+  });
+
   it("says so when nothing is completed yet", () => {
     const html = render({ kpis: withKpis({ doneRecords: 0, activeCerts: 0 }) });
     expect(textOf(region(html, "Overview"))).toContain("No completed certificates yet");
@@ -272,7 +299,7 @@ describe("AdminDashboardView: Needs attention", () => {
     });
     const attention = region(html, "Needs attention");
     expect(textOf(attention)).toContain("Catalogue proposals");
-    expect(textOf(attention)).toContain("2 proposals waiting for approval");
+    expect(textOf(attention)).toContain("2 proposals awaiting admin approval");
     expect(textOf(attention)).toContain("1 issue to check");
     expect(attention).toContain('href="/data-quality?type=proposals"');
   });

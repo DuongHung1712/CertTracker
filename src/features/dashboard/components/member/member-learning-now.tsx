@@ -11,6 +11,7 @@ import type { RecordRow } from "@/features/records/queries";
 import { formatDate } from "@/lib/format";
 import { pluralize } from "@/lib/plural";
 import { clampPercent } from "@/components/status/labels";
+import { cn } from "@/lib/utils";
 
 /** Items shown on the dashboard; the rest are one click away in My learning. */
 const MAX_SHOWN = 5;
@@ -116,19 +117,23 @@ export function MemberLearningNow({ items, onAdd }: { items: RecordRow[]; onAdd:
                         Finish
                       </Link>
                     ) : (
-                      STEPS.map((by) => (
-                        <Button
-                          key={by}
-                          type="button"
-                          variant="outline"
-                          disabled={busyId === item.id}
-                          onClick={() => void step(item, by)}
-                          aria-label={`+${by}% progress for ${item.certificateName}`}
-                          className="tabular-nums"
-                        >
-                          +{by}%
-                        </Button>
-                      ))
+                      <>
+                        <span className="text-caption text-muted-foreground">Quick progress</span>
+                        {STEPS.map((by) => (
+                          <Button
+                            key={by}
+                            type="button"
+                            variant="outline"
+                            disabled={busyId === item.id}
+                            onClick={() => void step(item, by)}
+                            aria-label={`Increase progress of ${item.certificateName} by ${by} percentage points`}
+                            title={`Increase progress by ${by} percentage points`}
+                            className="tabular-nums"
+                          >
+                            +{by}%
+                          </Button>
+                        ))}
+                      </>
                     )}
                   </div>
                 </div>
@@ -151,8 +156,11 @@ export function MemberLearningNow({ items, onAdd }: { items: RecordRow[]; onAdd:
         </ul>
       )}
 
-      <Link href="/me?tab=learning" className="w-fit text-caption font-medium text-foreground underline underline-offset-2">
-        {items.length > shown.length ? `View all ${items.length} in My learning` : "Open My learning"}
+      <Link
+        href="/me?tab=learning"
+        className={cn(buttonVariants({ variant: "outline", size: "sm" }), "w-fit")}
+      >
+        {items.length > shown.length ? `View all ${items.length} in My learning →` : "Open My learning →"}
       </Link>
     </section>
   );

@@ -36,7 +36,7 @@ insert into public.certificates (id, name, kind, provider_id, catalogue_status) 
 insert into public.training_records (id, member_id, certificate_id, status, progress) values
   ('32f00000-0000-0000-0000-000000000005', '32000000-0000-0000-0000-000000000001', '32e00000-0000-0000-0000-000000000004',
    'in_progress', 10);
-update public.training_records set via_company = true, refund_status = 'pending', evidence_path = 'mv/evidence.pdf'
+update public.training_records set via_company = true, refund_status = 'pending', evidence_path = '32000000-0000-0000-0000-000000000001/32f00000-0000-0000-0000-000000000002/1700000000.pdf'
   where id = '32f00000-0000-0000-0000-000000000002';
 insert into public.training_records (id, member_id, certificate_id, status, progress, issued_date) values
   ('32f00000-0000-0000-0000-000000000004', '32000000-0000-0000-0000-000000000001', '32e00000-0000-0000-0000-000000000002',
@@ -71,7 +71,7 @@ select is(
   (select status::text from public.training_records where id = '32f00000-0000-0000-0000-000000000005'),
   'in_progress', 'an open record with neither a course nor an exam stays in training_records');
 select ok(
-  (select notes like '%paid by company%' and notes like '%refund pending%' and notes like '%evidence file mv/evidence.pdf%'
+  (select notes like '%paid by company%' and notes like '%refund pending%' and notes like '%evidence file 32000000-0000-0000-0000-000000000001/32f00000-0000-0000-0000-000000000002/1700000000.pdf%'
     from public.learning_items where id = '32f00000-0000-0000-0000-000000000002'),
   'company payment, refund and evidence path move into the notes');
 select is(

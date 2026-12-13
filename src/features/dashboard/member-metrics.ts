@@ -17,13 +17,17 @@ export type DatedRecord = RecordRow & { daysToExpiry: number };
 
 export type MemberKpis = {
   total: number;
-  /** Exam certificates held or planned, and done ones: the denominator of the validity rate. */
+  /** Certificates held or planned, and done ones: the denominator of the validity rate. */
   examCount: number;
   examDoneCount: number;
   completionCount: number;
   /** Finished course completions: credentials that never expire. */
   completionDoneCount: number;
   validCount: number;
+  /** Completed items returned for changes: included in Needs action (decision #66). */
+  returnedCount: number;
+  /** Distinct records needing member action (expired, expiring, or returned). */
+  needsActionCount: number;
   /** Completed items not approved yet: in no count, still listed. */
   waitingCount: number;
   expiringCount: number;
@@ -101,7 +105,7 @@ export function expiryWindow(daysToExpiry: number | null): ExpiryWindow {
 // Counting only: Waiting and Returned items stay in every list.
 const isDone = isApprovedDone;
 const isExpired = (r: RecordRow): boolean => isExam(r) && isDone(r) && expiryWindow(r.daysToExpiry) === "expired";
-/** Done exam and not expired; an exam certificate without an expiry date counts as valid. A completion never expires and is not "valid". */
+/** Done exam and not expired; a certificate without an expiry date counts as valid. A completion never expires and is not "valid". */
 const isValid = (r: RecordRow): boolean => isExam(r) && isDone(r) && expiryWindow(r.daysToExpiry) !== "expired";
 const isExpiring = (r: RecordRow): boolean => {
   const window = expiryWindow(r.daysToExpiry);
@@ -110,9 +114,10 @@ const isExpiring = (r: RecordRow): boolean => {
 const isInProgress = (r: RecordRow): boolean => r.status === "in_progress";
 
 const isNotStarted = (r: RecordRow): boolean => r.status === "not_started";
-/** A valid exam certificate or a finished course completion (completions never expire). */
+/** A valid certificate or a finished course completion (completions never expire). */
 const isHeld = (r: RecordRow): boolean => isValid(r) || (isCompletion(r) && isDone(r));
-const isNeedsAction = (r: RecordRow): boolean => isExpired(r) || isExpiring(r);
+const isReturned = (r: RecordRow): boolean => r.status === "done" && r.approval === "returned";
+const isNeedsAction = (r: RecordRow): boolean => isExpired(r) || isExpiring(r) || isReturned(r);
 
 /** The four dashboard tiles (and the waiting part of Held); each one opens /me already narrowed to its items. */
 export const MEMBER_VIEWS = ["held", "needs-action", "in-progress", "up-next", "waiting"] as const;
@@ -198,6 +203,8 @@ export function calculateMemberKpis(records: RecordRow[]): MemberKpis {
 
   const expiredCount = records.filter(isExpired).length;
   const expiringCount = expiringRows.length;
+  const returnedCount = records.filter(isReturned).length;
+  const needsActionCount = records.filter(isNeedsAction).length;
 
   return {
     total: records.length,
@@ -206,6 +213,8 @@ export function calculateMemberKpis(records: RecordRow[]): MemberKpis {
     completionCount: records.filter(isCompletion).length,
     completionDoneCount: records.filter((r) => isCompletion(r) && isDone(r)).length,
     validCount: validRows.length,
+    returnedCount,
+    needsActionCount,
     waitingCount: records.filter((r) => r.status === "done" && r.approval === "waiting").length,
     expiringCount,
     leastDaysRecord: expiringRows.sort((a, b) => a.daysToExpiry - b.daysToExpiry)[0] ?? null,

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createCertificate, deleteCertificate, updateCertificate } from "@/features/certificates/actions";
 import { deleteCourse } from "@/features/courses/actions";
@@ -47,6 +48,7 @@ const fkViolation = { code: "23503", message: "violates foreign key" };
 beforeEach(() => {
   for (const key of Object.keys(replies)) delete replies[key];
   updateValues.mockClear();
+  vi.mocked(revalidatePath).mockClear();
 });
 
 describe("deleteCertificate", () => {
@@ -54,21 +56,27 @@ describe("deleteCertificate", () => {
     replies.certificates = [{ data: null, error: fkViolation }];
     expect(await deleteCertificate({ id: ID })).toEqual({ ok: false, error: "Members already hold this. Delete their entries first." });
   });
+
+  it("revalidates /courses, /data-quality, and /dashboard on success", async () => {
+    replies.certificates = [{ data: [{ id: ID }], error: null }];
+    expect(await deleteCertificate({ id: ID })).toEqual({ ok: true, data: null });
+    expect(vi.mocked(revalidatePath).mock.calls.map(([p]) => p)).toEqual(["/courses", "/data-quality", "/dashboard"]);
+  });
 });
 
 describe("createCertificate", () => {
   const unique = { code: "23505", message: "duplicate key" };
 
-  it("words a duplicate by kind: certificate for an exam, course certificate for a completion", async () => {
+  it("words a duplicate by kind: certificate for an exam, course completion for a completion", async () => {
     replies.certificates = [{ data: null, error: unique }];
     expect(await createCertificate(exam)).toEqual({
       ok: false,
-      error: `A certificate named "${exam.name}" already exists for this provider, or this course already grants a course certificate.`,
+      error: `A certificate named "${exam.name}" already exists for this provider, or this course already grants a course completion.`,
     });
     replies.certificates = [{ data: null, error: unique }];
     expect(await createCertificate(completion)).toEqual({
       ok: false,
-      error: `A course certificate named "${exam.name}" already exists for this provider, or this course already grants a course certificate.`,
+      error: `A course completion named "${exam.name}" already exists for this provider, or this course already grants a course completion.`,
     });
   });
 });
@@ -78,7 +86,7 @@ describe("updateCertificate kind change (spec Q6)", () => {
     replies.training_records = [{ data: [{ id: "r1" }], error: null }];
     expect(await updateCertificate({ ...completion, courseId: OTHER_COURSE })).toEqual({
       ok: false,
-      error: "This course certificate has records with another course. Change them first.",
+      error: "This course completion has records with another course. Change them first.",
     });
     expect(updateValues).not.toHaveBeenCalled();
   });
@@ -87,7 +95,7 @@ describe("updateCertificate kind change (spec Q6)", () => {
     replies.training_records = [{ data: [{ id: "r1" }], error: null }];
     expect(await updateCertificate(completion)).toEqual({
       ok: false,
-      error: "This course certificate has records with another course. Change them first.",
+      error: "This course completion has records with another course. Change them first.",
     });
     expect(updateValues).not.toHaveBeenCalled();
   });
@@ -109,6 +117,7 @@ describe("updateCertificate kind change (spec Q6)", () => {
     replies.certificates = [{ data: [{ id: ID }], error: null }];
     expect(await updateCertificate(exam)).toEqual({ ok: true, data: null });
     expect(updateValues).toHaveBeenCalledWith("certificates", expect.objectContaining({ kind: "exam", course_id: null }));
+    expect(vi.mocked(revalidatePath).mock.calls.map(([p]) => p)).toEqual(["/courses", "/records", "/data-quality", "/dashboard"]);
   });
 });
 
@@ -118,7 +127,7 @@ describe("deleteCourse", () => {
     replies.certificates = [{ data: { name: "Machine Learning Specialization" }, error: null }];
     expect(await deleteCourse({ id: ID })).toEqual({
       ok: false,
-      error: "This course grants the course certificate Machine Learning Specialization. Delete or change that course certificate first.",
+      error: "This course grants the course completion Machine Learning Specialization. Delete or change that course completion first.",
     });
   });
 

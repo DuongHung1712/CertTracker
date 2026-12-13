@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { ADMIN_EMAIL, SEED_PASSWORD, fieldLabel, signIn } from "./helpers";
 
 test("unauthenticated visitor is sent to login", async ({ page }) => {

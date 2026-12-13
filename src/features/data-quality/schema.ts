@@ -36,7 +36,7 @@ export type IssueRow = {
   recordId: string | null;
   since: string;
   days: number;
-  /** Enriched for certificate_proposal rows so Exam vs Course certificates are distinguishable. */
+  /** Enriched for certificate_proposal rows so Exam vs Course completions are distinguishable. */
   certificateKind?: "exam" | "completion" | null;
   /** Enriched for proposal rows so the provider is visible right in the queue. */
   providerName?: string | null;

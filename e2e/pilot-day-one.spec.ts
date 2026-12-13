@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { signIn } from "./helpers";
 import { inviteLink } from "./support/accounts";
 import { giveSeedManagerAMember } from "./support/manager-scopes";
@@ -18,7 +19,7 @@ import {
 const VIETNAMESE_NAME = "Nguyễn Thị Hằng";
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
-// The pilot member adds a Completed exam certificate, so "of N completed" on the Valid certificates tile moves by one.
+// The pilot member adds a Completed certificate, so "of N completed" on the Valid certificates tile moves by one.
 // With nothing completed yet the tile says so instead, which reads as 0.
 async function readCompletedExams(page: Page): Promise<number> {
   await page.goto("/dashboard");

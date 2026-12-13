@@ -1,16 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { updateRecord } from "@/features/records/actions";
+import { deleteRecord, removeEvidence, updateRecord } from "@/features/records/actions";
 import type { RecordInput } from "@/features/records/schema";
 
+const MEMBER_ID = "5eed0000-0000-0000-0000-00000000b001";
+const OTHER_MEMBER_ID = "5eed0000-0000-0000-0000-00000000b002";
 const RECORD_ID = "5eed0000-0000-0000-0000-00000000c001";
 const update = vi.fn();
+const storageRemove = vi.fn(async () => ({ error: null }));
+const storageDelete = vi.fn(async () => undefined);
 let savedApproval: "waiting" | "approved" | null = null;
 let updateError: { code: string; message: string } | null = null;
+let deleteRows: Array<{ id: string; member_id: string; evidence_path: string | null }> = [];
+let readRecord: { id: string; member_id: string; evidence_path: string | null } | null = null;
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/lib/storage/supabase-storage", () => ({
+  createSupabaseStorage: () => ({ delete: storageDelete, upload: vi.fn() }),
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: readRecord, error: null }),
+        }),
+      }),
       update: (values: unknown) => {
         update(values);
         const chain: Record<string, unknown> = {};
@@ -18,7 +32,13 @@ vi.mock("@/lib/supabase/server", () => ({
         chain.select = async () => ({ data: updateError ? null : [{ id: RECORD_ID, approval: savedApproval }], error: updateError });
         return chain;
       },
+      delete: () => ({
+        eq: () => ({
+          select: async () => ({ data: deleteRows, error: null }),
+        }),
+      }),
     }),
+    storage: { from: () => ({ remove: storageRemove }) },
   }),
 }));
 
@@ -36,8 +56,12 @@ const memberEdit = {
 
 beforeEach(() => {
   update.mockClear();
+  storageRemove.mockClear();
+  storageDelete.mockClear();
   updateError = null;
   savedApproval = null;
+  deleteRows = [];
+  readRecord = null;
 });
 
 describe("updateRecord returns what the database decided", () => {
@@ -99,6 +123,35 @@ describe("updateRecord and the course studied", () => {
     const status = await updateRecord(edit);
     expect(mismatch).toEqual({ ok: false, error: "That course does not prepare for this certificate. Choose another course or None (self-study)." });
     expect(status).toEqual({ ok: false, error: "Status, progress and date do not match." });
+  });
+});
+
+describe("evidence path guards on deleteRecord and removeEvidence", () => {
+  it("removes the storage object when deleting a record with an own evidence path (H6)", async () => {
+    const validPath = `${MEMBER_ID}/${RECORD_ID}/1700000000.pdf`;
+    deleteRows = [{ id: RECORD_ID, member_id: MEMBER_ID, evidence_path: validPath }];
+
+    expect(await deleteRecord({ id: RECORD_ID })).toEqual({ ok: true, data: null });
+    expect(storageRemove).toHaveBeenCalledWith([validPath]);
+  });
+
+  it("never removes a storage object whose path belongs to another member or record", async () => {
+    deleteRows = [{ id: RECORD_ID, member_id: MEMBER_ID, evidence_path: `${OTHER_MEMBER_ID}/${RECORD_ID}/1.pdf` }];
+
+    expect(await deleteRecord({ id: RECORD_ID })).toEqual({ ok: true, data: null });
+    expect(storageRemove).not.toHaveBeenCalled();
+  });
+
+  it("guards storage.delete in removeEvidence to own folder only", async () => {
+    const validPath = `${MEMBER_ID}/${RECORD_ID}/1700000000.pdf`;
+    readRecord = { id: RECORD_ID, member_id: MEMBER_ID, evidence_path: validPath };
+    expect(await removeEvidence({ id: RECORD_ID })).toEqual({ ok: true, data: null });
+    expect(storageDelete).toHaveBeenCalledWith(validPath);
+
+    storageDelete.mockClear();
+    readRecord = { id: RECORD_ID, member_id: MEMBER_ID, evidence_path: `${OTHER_MEMBER_ID}/${RECORD_ID}/1.pdf` };
+    expect(await removeEvidence({ id: RECORD_ID })).toEqual({ ok: true, data: null });
+    expect(storageDelete).not.toHaveBeenCalled();
   });
 });
 

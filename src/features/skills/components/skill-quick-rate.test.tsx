@@ -29,6 +29,11 @@ describe("SkillQuickRate component", () => {
     expect(radios[3].getAttribute("aria-checked")).toBe("true");
     expect(radios[0].getAttribute("aria-checked")).toBe("false");
     expect(radios[4].getAttribute("aria-checked")).toBe("false");
+
+    // H10: Native title matches "{n} · {LEVEL_SCALE_GUIDE[n].title}"
+    expect(radios[0].getAttribute("title")).toBe("0 · None");
+    expect(radios[1].getAttribute("title")).toBe("1 · Novice");
+    expect(radios[5].getAttribute("title")).toBe("5 · SME / Expert");
   });
 
   it("triggers onRate callback when a pill is clicked", async () => {
@@ -89,6 +94,50 @@ describe("SkillQuickRate component", () => {
 
     await user.keyboard("{ArrowLeft}");
     expect(handleRate).toHaveBeenCalledWith(1);
+  });
+
+  it("renders neutral unchecked state with tabIndex 0 on level 0 when currentLevel is null", () => {
+    render(
+      <SkillQuickRate
+        skillName="FastAPI & AsyncIO"
+        currentLevel={null}
+        onRate={vi.fn()}
+      />,
+    );
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(6);
+    for (const radio of radios) {
+      expect(radio.getAttribute("aria-checked")).toBe("false");
+    }
+    expect(radios[0].getAttribute("tabindex")).toBe("0");
+    expect(radios[1].getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("does not hijack ArrowUp or ArrowDown and supports Home/End and Level 5 review aria-label", async () => {
+    const user = userEvent.setup();
+    const handleRate = vi.fn();
+
+    render(
+      <SkillQuickRate
+        skillName="FastAPI & AsyncIO"
+        currentLevel={2}
+        onRate={handleRate}
+      />,
+    );
+
+    const level5 = screen.getByRole("radio", { name: /Level 5.*\(requires manager review\)/i });
+    expect(level5).toBeDefined();
+
+    screen.getByRole("radio", { checked: true }).focus();
+    await user.keyboard("{ArrowUp}{ArrowDown}");
+    expect(handleRate).not.toHaveBeenCalled();
+
+    await user.keyboard("{Home}");
+    expect(handleRate).toHaveBeenLastCalledWith(0);
+
+    await user.keyboard("{End}");
+    expect(handleRate).toHaveBeenLastCalledWith(5);
   });
 
 });

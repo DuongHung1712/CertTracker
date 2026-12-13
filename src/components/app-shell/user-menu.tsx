@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, ChevronDown, LogOut, Monitor, Moon, Palette, Sun, User } from "lucide-react";
+import { ChevronDown, Compass, LogOut, Monitor, Moon, Palette, Sun, User } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useTransition } from "react";
@@ -34,7 +34,7 @@ export function UserMenu({ email, role }: { email: string; role: Role }) {
       {/* No aria-label here: it would replace the visible email/role text as the
           accessible name (WCAG 2.5.3). The sr-only prefix below adds context
           instead, for when the email is hidden below the sm breakpoint. */}
-      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" data-tour="user-menu" />}>
         <span className="sr-only">Account: </span>
         <span className="hidden max-w-48 truncate sm:inline">{email}</span>
         <RoleBadge role={role} />
@@ -89,9 +89,9 @@ export function UserMenu({ email, role }: { email: string; role: Role }) {
           <User aria-hidden className="size-4" />
           <span>Profile</span>
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/dashboard?guide=1" />}>
-          <BookOpen aria-hidden className="size-4" />
-          <span>User guide</span>
+        <DropdownMenuItem render={<Link href="/dashboard?tour=1" />}>
+          <Compass aria-hidden className="size-4" />
+          <span>Take a quick tour</span>
         </DropdownMenuItem>
         <DropdownMenuItem disabled={pending} onClick={() => startTransition(async () => signOut())}>
           <LogOut aria-hidden className="size-4" />

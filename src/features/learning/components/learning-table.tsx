@@ -160,7 +160,7 @@ export function LearningTable({
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
                 <span className="truncate">
-                  {!item.courseName ? "Self-study" : isExam ? `with ${item.courseName} · ${provider}` : `${provider} · course certificate`}
+                  {!item.courseName ? "Self-study" : isExam ? `with ${item.courseName} · ${provider}` : `${provider} · course completion`}
                 </span>
                 <CatalogueStatusBadge status={item.courseCatalogueStatus} />
               </span>
@@ -211,7 +211,7 @@ export function LearningTable({
         <FilterBar
           search={search}
           onSearchChange={setSearch}
-          searchPlaceholder={mode === "team" ? "Search by member, course or exam…" : "Search by course or exam…"}
+          searchPlaceholder={mode === "team" ? "Search member, team, course, exam…" : "Search course, exam or provider…"}
           hasActiveFilters={search.length > 0 || status !== ALL || (mode === "team" && teamFilter !== ALL)}
           onClear={() => {
             setSearch("");

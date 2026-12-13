@@ -38,9 +38,9 @@ const certificateInput = (name: RegExp) => screen.getByRole<HTMLInputElement>("c
 afterEach(cleanup);
 
 describe("RecordSheet kind choice", () => {
-  it("defaults to Exam certificate", () => {
+  it("defaults to Certificate", () => {
     render(sheet());
-    expect(screen.getByRole("tab", { name: "Exam certificate" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Certificate" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Official certifications validated by an exam (AWS, Azure, CKA, PMP...)")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Add certificate" })).toBeTruthy();
   });
@@ -51,9 +51,9 @@ describe("RecordSheet kind choice", () => {
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["AWS Associate", "Lonely Exam"]);
     await userEvent.keyboard("{Escape}");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
     expect(screen.getByRole("heading", { name: "Add certificate" })).toBeTruthy();
-    await userEvent.click(certificateInput(/^Course certificate/));
+    await userEvent.click(certificateInput(/^Course completion/));
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Intro to LLMs"]);
   });
 
@@ -114,11 +114,11 @@ describe("RecordSheet kind choice", () => {
     });
   });
 
-  it("goes back to Exam certificate after the sheet is closed", async () => {
+  it("goes back to Certificate after the sheet is closed", async () => {
     render(sheet());
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("tab", { name: "Exam certificate" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "Certificate" }).getAttribute("aria-selected")).toBe("true");
   });
 });
 
@@ -232,7 +232,7 @@ describe("RecordSheet renewal duplicate detection", () => {
     expect(saveButton.hasAttribute("disabled")).toBe(true);
   });
 
-  it("blocks a second completed entry for the same course certificate regardless of date", async () => {
+  it("blocks a second completed entry for the same course completion regardless of date", async () => {
     const existingCompletion = makeRecord({
       id: "r-comp",
       memberId: "m1",
@@ -257,8 +257,8 @@ describe("RecordSheet renewal duplicate detection", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
-    await userEvent.click(certificateInput(/^Course certificate/));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
+    await userEvent.click(certificateInput(/^Course completion/));
     await userEvent.click(screen.getByRole("option", { name: "Intro to LLMs" }));
 
     expect(screen.getByText("Intro to LLMs is already on this list. Edit it instead.")).toBeTruthy();
@@ -328,7 +328,7 @@ describe("RecordSheet proposal and delete", () => {
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
-  it("renders Pending Approval badge and note when a pending certificate is selected", () => {
+  it("renders a single awaiting admin approval note when a pending certificate is selected", () => {
     const pendingCert: CertificateChoice = {
       id: "c-pending",
       label: "Pending AWS Specialty",
@@ -343,14 +343,13 @@ describe("RecordSheet proposal and delete", () => {
         editing={null}
         memberOptions={[]}
         certificateOptions={[...CERTIFICATES, pendingCert]}
-       
         showCompanyFields={false}
         fixedMemberId="m1"
         presetCertificateId="c-pending"
       />,
     );
-    expect(screen.getByText("Awaiting admin approval")).toBeTruthy();
-    expect(screen.getByText(/This item is awaiting admin approval/)).toBeTruthy();
+    expect(screen.getAllByText(/awaiting admin approval/i)).toHaveLength(1);
+    expect(screen.getByText(/This item is awaiting admin approval\. You can still save it\./)).toBeTruthy();
   });
 });
 
@@ -360,7 +359,7 @@ describe("RecordSheet is for certificates only (decision #72)", () => {
     expect(screen.queryByRole("combobox", { name: /^Status/ })).toBeNull();
     expect(screen.queryByLabelText(/Progress/)).toBeNull();
     expect(screen.queryByText(/Preparation course/)).toBeNull();
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
     expect(screen.getByRole("heading", { name: "Add certificate" })).toBeTruthy();
   });
 
@@ -391,6 +390,159 @@ describe("RecordSheet is for certificates only (decision #72)", () => {
     await userEvent.type(screen.getByRole("textbox", { name: /Date passed/ }), "01/10/2026");
     await userEvent.click(screen.getByRole("button", { name: /^Save/ }));
     await vi.waitFor(() => expect(screen.getByText(/Could not save\. Check your connection/)).toBeTruthy());
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("RecordSheet close and unsaved changes guard", () => {
+  const existing = makeRecord({
+    id: "r-edit",
+    memberId: "m1",
+    certificateId: "e1",
+    certificateName: "AWS Associate",
+    certificateKind: "exam",
+    courseId: "e1",
+    status: "done",
+    progress: 100,
+    issuedDate: "2024-01-15",
+    certificateUrl: null,
+    notes: null,
+    approval: "approved",
+  });
+
+  it("closes immediately on Esc in Edit mode without showing Discard dialog when nothing was edited", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Edit certificate" })).toBeTruthy();
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("closes only the combobox popup on Esc when open, then closes the Sheet on the next Esc", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+
+    const input = certificateInput(/^Certificate/);
+    await userEvent.click(input);
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
+
+    // First Esc closes the combobox popup only; Sheet stays open
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(input.value).toBe("AWS Associate");
+
+    // Second Esc (popup closed) closes the Sheet without Discard dialog
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("closes immediately on Cancel in Edit mode without showing Discard dialog when nothing was edited", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields={false}
+        fixedMemberId="m1"
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("asks before discarding when the user edits a field in Edit mode and presses Esc", async () => {
+    const onOpenChange = vi.fn();
+    const { rerender } = render(
+      <RecordSheet
+        open={false}
+        onOpenChange={onOpenChange}
+        editing={null}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields
+        fixedMemberId="m1"
+      />,
+    );
+    rerender(
+      <RecordSheet
+        open
+        onOpenChange={onOpenChange}
+        editing={existing}
+        memberOptions={[]}
+        certificateOptions={CERTIFICATES}
+        showCompanyFields
+        fixedMemberId="m1"
+      />,
+    );
+
+    await userEvent.type(screen.getByLabelText("Notes"), "Updated note");
+    await userEvent.keyboard("{Escape}");
+
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
   });
 });

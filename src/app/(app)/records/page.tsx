@@ -59,7 +59,7 @@ export default async function RecordsPage({
       <PageHeader
         title="Team learning"
         description="Who holds which certificate, and who is working on which course or exam."
-        actions={<ExportLinks />}
+        actions={<ExportLinks variant="menu" disabled={recordsResult.ok && itemsResult.ok && records.length + items.length === 0} />}
       />
       <RecordsRealtime />
       <LearningTabs

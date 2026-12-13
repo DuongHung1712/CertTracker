@@ -19,8 +19,10 @@ export async function GET(request: Request) {
 
   let body: string | Uint8Array<ArrayBuffer>;
   try {
-    const [certificates, courses] = await Promise.all([listCertificates(), listCourses()]);
-    body = format === "csv" ? catalogueToCsv(certificates, courses) : catalogueToXlsx(certificates, courses);
+    const [allCertificates, allCourses] = await Promise.all([listCertificates(), listCourses()]);
+    const certificates = allCertificates.filter((c) => c.catalogueStatus === "approved");
+    const courses = allCourses.filter((c) => c.catalogueStatus === "approved");
+    body = format === "csv" ? catalogueToCsv(certificates) : catalogueToXlsx(certificates, courses);
   } catch (error) {
     console.error("export: could not load the catalogue", error);
     return new Response("Could not export the data. Try again.", { status: 500 });

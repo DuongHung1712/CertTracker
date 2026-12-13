@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { EntityCombobox, type ComboboxOption } from "@/components/entity-combobox";
 
 const OPTIONS: ComboboxOption[] = [
@@ -35,21 +35,47 @@ describe("EntityCombobox", () => {
 
   it("lists grouped options under their headings and still filters across groups", async () => {
     const grouped: ComboboxOption[] = [
-      { id: "a", label: "AWS Associate", group: "Exam certificates" },
-      { id: "c", label: "Intro to LLMs", group: "Course certificates" },
-      { id: "n", label: "NVIDIA Associate", group: "Exam certificates" },
+      { id: "a", label: "AWS Associate", group: "Certificates" },
+      { id: "c", label: "Intro to LLMs", group: "Course completions" },
+      { id: "n", label: "NVIDIA Associate", group: "Certificates" },
     ];
     render(
       <EntityCombobox id="certificate" value="" onChange={() => {}} options={grouped} placeholder="Choose" emptyText="None" />,
     );
     const input = screen.getByRole("combobox");
     await userEvent.click(input);
-    expect(screen.getByText("Exam certificates")).toBeTruthy();
-    expect(screen.getByText("Course certificates")).toBeTruthy();
+    expect(screen.getByText("Certificates")).toBeTruthy();
+    expect(screen.getByText("Course completions")).toBeTruthy();
     expect(screen.getAllByRole("option")).toHaveLength(3);
 
     await userEvent.type(input, "llms");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Intro to LLMs"]);
-    expect(screen.queryByText("Exam certificates")).toBeNull();
+    expect(screen.queryByText("Certificates")).toBeNull();
+  });
+
+  it("closes only the popup on Escape when open, and bubbles Escape without clearing when closed", async () => {
+    const onChange = vi.fn();
+    const onParentEscape = vi.fn();
+    render(
+      <div onKeyDown={(e) => { if (e.key === "Escape") onParentEscape(); }}>
+        <EntityCombobox id="certificate" value="a" onChange={onChange} options={OPTIONS} placeholder="Choose" emptyText="None" />
+      </div>,
+    );
+    const input = screen.getByRole<HTMLInputElement>("combobox");
+
+    // Open popup -> first Escape closes popup only (does not bubble to parent or clear value)
+    await userEvent.click(input);
+    expect(screen.getAllByRole("option")).toHaveLength(2);
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onParentEscape).not.toHaveBeenCalled();
+    expect(input.value).toBe("AWS Solutions Architect Associate · Exam");
+
+    // Popup is now closed -> second Escape bubbles to parent without clearing value
+    await userEvent.keyboard("{Escape}");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onParentEscape).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe("AWS Solutions Architect Associate · Exam");
   });
 });

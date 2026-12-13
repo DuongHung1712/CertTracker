@@ -1,7 +1,20 @@
+import type { ApprovalState } from "@/features/records/kind";
 import type { Database } from "@/types/database";
 
 export type RecordStatus = Database["public"]["Enums"]["record_status"];
 export type Role = Database["public"]["Enums"]["user_role"];
+
+export const APPROVAL_LABEL = {
+  approved: "Approved",
+  waiting: "Waiting for approval",
+  returned: "Returned",
+} as const satisfies Record<ApprovalState, string>;
+
+export const CATALOGUE_STATUS_LABEL = {
+  approved: "Approved",
+  pending: "Awaiting admin approval",
+  rejected: "Rejected",
+} as const;
 
 export const RECORD_STATUS_LABEL: Record<RecordStatus, string> = {
   done: "Completed",

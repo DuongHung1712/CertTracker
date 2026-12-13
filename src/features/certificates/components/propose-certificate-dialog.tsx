@@ -135,7 +135,7 @@ export function ProposeCertificateDialog({
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle className="text-section-title">
-            {kind === "exam" ? "Propose a new certificate" : "Propose a new course certificate"}
+            {kind === "exam" ? "Propose a new certificate" : "Propose a new course completion"}
           </DialogTitle>
           <DialogDescription>
             Cannot find yours in the catalogue? Propose it here so you can add your learning item immediately while waiting for admin review.
@@ -174,7 +174,7 @@ export function ProposeCertificateDialog({
 
           <Field>
             <FieldLabel htmlFor="propose-name">
-              {kind === "exam" ? "Certificate name" : "Course certificate name"}
+              {kind === "exam" ? "Certificate name" : "Course completion name"}
               <RequiredMark />
             </FieldLabel>
             <Input

@@ -1,29 +1,25 @@
 import Link from "next/link";
-import { Logo } from "@/components/app-shell/logo";
+import { FileQuestion } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-export default function RootNotFound() {
+export default function NotFound() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-6">
-      <Card className="w-full max-w-md border-border bg-card text-center">
-        <CardHeader className="flex flex-col items-center space-y-2 pb-4">
-          <div className="mb-1 flex size-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-            <Logo size={24} />
-          </div>
-          <CardTitle className="text-page-title font-semibold tracking-tight">
-            <h1>Page not found</h1>
-          </CardTitle>
-          <CardDescription className="text-body text-muted-foreground text-balance">
+    <main className="flex min-h-dvh flex-1 items-center justify-center bg-background px-6 py-16 text-foreground">
+      <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-border bg-card p-8 text-center shadow-xs">
+        <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <FileQuestion className="size-6" aria-hidden="true" />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <p className="font-mono text-caption font-medium tracking-wider text-muted-foreground uppercase">404</p>
+          <h1 className="text-page-title font-semibold tracking-tight text-foreground">Page not found</h1>
+          <p className="text-body text-muted-foreground">
             The page you are looking for does not exist or has been moved.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex justify-center">
-          <Link href="/dashboard" className={buttonVariants()}>
-            Go to dashboard
-          </Link>
-        </CardContent>
-      </Card>
+          </p>
+        </div>
+        <Link href="/dashboard" className={buttonVariants({ size: "lg" })}>
+          Back to Dashboard
+        </Link>
+      </div>
     </main>
   );
 }

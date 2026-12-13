@@ -46,7 +46,7 @@ const chooseFile = (file = png()) => userEvent.upload(fileInput(), file);
 const readAgain = () => userEvent.click(screen.getByRole("button", { name: /read again/i }));
 const dateInput = () => document.getElementById("record-issued") as HTMLInputElement;
 const urlInput = () => document.getElementById("record-url") as HTMLInputElement;
-const certificateBox = () => screen.getByRole<HTMLInputElement>("combobox", { name: /certificate/i });
+const certificateBox = () => screen.getByRole<HTMLInputElement>("combobox", { name: /certificate|course completion/i });
 const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /^save/i });
 
 beforeEach(() => vi.clearAllMocks());
@@ -108,8 +108,8 @@ describe("RecordSheet: reading starts when the file is chosen", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: completion })));
     render(<RecordSheet {...base} editing={null} aiReaderEnabled />);
     await chooseFile();
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Course certificate" }).getAttribute("aria-selected")).toBe("true"));
-    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /course certificate/i }).value).toBe("Intro to LLMs");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Course completion" }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /course completion/i }).value).toBe("Intro to LLMs");
     expect(dateInput().value).toBe("01/02/2026");
   });
 
@@ -210,15 +210,62 @@ describe("RecordSheet: what is still needed", () => {
 });
 
 describe("RecordSheet: a certificate that is not in the catalogue", () => {
-  it("shows what the AI read and opens the proposal with it filled in", async () => {
+  it("shows what the AI read, hides duplicate propose link, disables Save with hint, and opens the proposal with it filled in", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
     render(<RecordSheet {...base} editing={null} aiReaderEnabled />);
     await chooseFile();
     await waitFor(() => expect(screen.getByText(/not in the catalogue/i)).toBeTruthy());
     expect(screen.getByText(/Introduction to subagents/)).toBeTruthy();
+    expect(certificateBox().placeholder).toBe("Choose from catalogue");
+    expect(screen.queryByRole("button", { name: /\+ propose a new/i })).toBeNull();
+    expect(saveButton().disabled).toBe(true);
+    expect(saveButton().getAttribute("aria-describedby")).toBe("record-save-hint");
+    expect(screen.getByText("Choose or propose a certificate to save")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: /propose it/i }));
-    expect(((await screen.findByLabelText(/^Course certificate name/)) as HTMLInputElement).value).toBe("Introduction to subagents");
+    expect(((await screen.findByLabelText(/^Course completion name/)) as HTMLInputElement).value).toBe("Introduction to subagents");
     expect((screen.getByLabelText(/^Provider name/) as HTMLInputElement).value).toBe("Anthropic");
+  });
+
+  it("keeps Ask an admin hint and disables Save when unmatched and cannot propose", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
+    render(<RecordSheet {...base} viewerMemberId={null} editing={null} aiReaderEnabled />);
+    await chooseFile();
+    await waitFor(() => expect(screen.getByText(/not in the catalogue/i)).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /propose it/i })).toBeNull();
+    expect(screen.getByText(/Ask an admin to add it to the Catalogue/i)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it("re-enables Save and restores the propose link after picking a certificate from the catalogue", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
+    render(<RecordSheet {...base} editing={null} aiReaderEnabled />);
+    await chooseFile();
+    await waitFor(() => expect(saveButton().disabled).toBe(true));
+    await userEvent.click(certificateBox());
+    await userEvent.click(await screen.findByRole("option", { name: /Intro to LLMs/ }));
+    await waitFor(() => expect(saveButton().disabled).toBe(false));
+    expect(screen.getByRole("button", { name: /\+ propose a new course completion/i })).toBeTruthy();
+  });
+
+  it("shows Awaiting admin approval at most once for an AI-matched pending certificate and keeps kind tabs nowrap", async () => {
+    const pendingCert = {
+      id: "c-pend-1",
+      label: "Introduction to subagents",
+      hint: "Anthropic",
+      kind: "completion" as const,
+      grantingCourse: null,
+      catalogueStatus: "pending" as const,
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: unmatched })));
+    render(<RecordSheet {...base} certificateOptions={[...CERTIFICATES, pendingCert]} editing={null} aiReaderEnabled />);
+    await chooseFile();
+    await waitFor(() => expect(screen.getByText(/already proposed/i)).toBeTruthy());
+    expect(screen.getAllByText(/awaiting admin approval/i)).toHaveLength(1);
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(2);
+    for (const tab of tabs) {
+      expect(tab.className).toContain("whitespace-nowrap");
+    }
   });
 
   it("preselects a provider that already exists", async () => {
@@ -257,12 +304,12 @@ describe("RecordSheet: a certificate that is not in the catalogue", () => {
     await waitFor(() => expect(certificateBox().value).toBe("Introduction to subagents"));
     expect(screen.getByText(/proposed & selected/i)).toBeTruthy();
 
-    // Switch to Exam certificate:
-    await userEvent.click(screen.getByRole("tab", { name: "Exam certificate" }));
-    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /certificate/i }).value).toBe("");
+    // Switch to Certificate:
+    await userEvent.click(screen.getByRole("tab", { name: "Certificate" }));
+    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /certificate|course completion/i }).value).toBe("");
 
-    // Switch back to Course certificate:
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
+    // Switch back to Course completion:
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
     await waitFor(() => expect(certificateBox().value).toBe("Introduction to subagents"));
     expect(screen.getByText(/proposed & selected/i)).toBeTruthy();
   });
@@ -289,13 +336,13 @@ describe("RecordSheet: a certificate that is not in the catalogue", () => {
     render(<RecordSheet {...base} certificateOptions={[...CERTIFICATES, pendingCert]} editing={null} aiReaderEnabled />);
     await chooseFile();
 
-    await waitFor(() => expect(screen.getByRole("tab", { name: "Course certificate" }).getAttribute("aria-selected")).toBe("true"));
-    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /course certificate/i }).value).toBe("Introduction to subagents");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Course completion" }).getAttribute("aria-selected")).toBe("true"));
+    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /course completion/i }).value).toBe("Introduction to subagents");
     expect(screen.getByText(/already proposed/i)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /propose it/i })).toBeNull();
   });
 
-  it("warns when the member already has that course certificate and disables Save without offering Propose it", async () => {
+  it("warns when the member already has that course completion and disables Save without offering Propose it", async () => {
     const pendingCert = {
       id: "c-pend-1",
       label: "Introduction to subagents",
@@ -397,8 +444,8 @@ describe("RecordSheet: a certificate the member picks themselves", () => {
     await userEvent.click(await screen.findByRole("option", { name: /Azure Fundamentals/ }));
     await waitFor(() => expect(certificateBox().value).toBe("Azure Fundamentals"));
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
-    await userEvent.click(screen.getByRole("tab", { name: "Exam certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Certificate" }));
     expect(certificateBox().value).toBe("");
   });
 });
@@ -410,12 +457,12 @@ describe("RecordSheet: switching the kind keeps the AI's match", () => {
     await chooseFile();
     await waitFor(() => expect(certificateBox().value).toBe("AWS Associate"));
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificate" }));
-    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /course certificate/i }).value).toBe("");
+    await userEvent.click(screen.getByRole("tab", { name: "Course completion" }));
+    expect(screen.getByRole<HTMLInputElement>("combobox", { name: /course completion/i }).value).toBe("");
     // The card no longer claims the certificate it just lost.
     await screen.findByText("AI filled 2 fields. Check them before saving.");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Exam certificate" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Certificate" }));
     await waitFor(() => expect(certificateBox().value).toBe("AWS Associate"));
     await screen.findByText("AI filled 3 fields. Check them before saving.");
   });

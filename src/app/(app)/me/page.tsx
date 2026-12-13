@@ -17,6 +17,9 @@ import { isAiReaderEnabled } from "@/features/records/ai-flag";
 import { RecordsRealtime } from "@/features/records/components/records-realtime";
 import { RecordsTable } from "@/features/records/components/records-table";
 import { listCertificateOptions, listRecords } from "@/features/records/queries";
+import { ProductTour } from "@/features/tour/components/product-tour";
+import { TourReplayButton } from "@/features/tour/components/tour-replay-button";
+import { myLearningTourSteps } from "@/features/tour/steps";
 
 export const metadata: Metadata = { title: "My learning" };
 
@@ -25,9 +28,10 @@ const MY_LEARNING_DESCRIPTION = "Your certificates, and the courses and exams yo
 export default async function MePage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string | string[]; tab?: string | string[]; status?: string | string[]; approval?: string | string[] }>;
+  searchParams: Promise<{ view?: string | string[]; tab?: string | string[]; status?: string | string[]; approval?: string | string[]; tour?: string | string[] }>;
 }) {
-  const { view, tab, status, approval } = await searchParams;
+  const { view, tab, status, approval, tour } = await searchParams;
+  const forceTour = (Array.isArray(tour) ? tour[0] : tour) === "1";
   const initialView = parseMemberView(view);
   const initialStatus = (Array.isArray(status) ? status[0] : status) ?? "all";
   const initialApprovalState = Array.isArray(approval) ? approval[0] : approval;
@@ -65,13 +69,29 @@ export default async function MePage({
   const lookupsOk = certificateOptionsResult.ok && coursesResult.ok && providersResult.ok;
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <PageHeader
-        title="My learning"
-        description={MY_LEARNING_DESCRIPTION}
-        // The export is everything the caller's RLS shows; only for a Member is that exactly "my records".
-        actions={user.role === "member" ? <ExportLinks /> : undefined}
+    <>
+      <ProductTour
+        tour="my-learning"
+        steps={myLearningTourSteps(aiReaderEnabled)}
+        autoStart={!user.toursSeen.includes("my-learning") || forceTour}
       />
+      <div className="flex min-w-0 flex-col gap-6">
+        <PageHeader
+          title="My learning"
+          description={MY_LEARNING_DESCRIPTION}
+          // The export is everything the caller's RLS shows; only for a Member is that exactly "my records".
+          actions={
+            <>
+              <TourReplayButton href="/me?tour=1" label="How to add a certificate" target="my-learning-tour" />
+              {user.role === "member" && (
+                <ExportLinks
+                  variant="menu"
+                  disabled={recordsResult.ok && itemsResult.ok && records.length + items.length === 0}
+                />
+              )}
+            </>
+          }
+        />
       <RecordsRealtime />
       <LearningTabs
         initialTab={parseLearningTab(tab)}
@@ -121,6 +141,7 @@ export default async function MePage({
           )
         }
       />
-    </div>
+      </div>
+    </>
   );
 }

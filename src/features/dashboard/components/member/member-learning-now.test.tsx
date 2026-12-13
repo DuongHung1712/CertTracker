@@ -31,9 +31,18 @@ describe("MemberLearningNow", () => {
     expect(screen.getByText(/Not started · Exam 12\/12\/2026/)).toBeTruthy();
   });
 
-  it("+10% sends the new value, shows it at once and says so", async () => {
+  it("+10% sends the new value, shows it at once and says so, with title and Quick progress label (H5)", async () => {
     render(<MemberLearningNow items={[studying]} onAdd={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "+10% progress for AWS SAA" }));
+    expect(screen.getByText("Quick progress")).toBeTruthy();
+    const btn10 = screen.getByRole("button", { name: /Increase progress of AWS SAA by 10 percentage points/ });
+    const btn25 = screen.getByRole("button", { name: /Increase progress of AWS SAA by 25 percentage points/ });
+    expect(btn10.getAttribute("title")).toBe("Increase progress by 10 percentage points");
+    expect(btn25.getAttribute("title")).toBe("Increase progress by 25 percentage points");
+    expect(btn10.className).toContain("focus-visible:ring-3");
+    expect(btn25.className).toContain("focus-visible:ring-3");
+    expect(btn10.textContent).toBe("+10%");
+    expect(btn25.textContent).toBe("+25%");
+    await userEvent.click(btn10);
     expect(updateLearningProgress).toHaveBeenCalledWith({ id: "a", progress: 40, from: 30 });
     expect(screen.getByRole("progressbar", { name: "Progress of AWS SAA" }).getAttribute("aria-valuenow")).toBe("40");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("AWS SAA: 40%", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
@@ -41,13 +50,13 @@ describe("MemberLearningNow", () => {
 
   it("+25% on a not started item starts it", async () => {
     render(<MemberLearningNow items={[waiting]} onAdd={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "+25% progress for CKA" }));
+    await userEvent.click(screen.getByRole("button", { name: /25/ }));
     expect(updateLearningProgress).toHaveBeenCalledWith({ id: "b", progress: 25, from: 0 });
   });
 
   it("Undo in the toast puts the value back, from the value just written", async () => {
     render(<MemberLearningNow items={[studying]} onAdd={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "+10% progress for AWS SAA" }));
+    await userEvent.click(screen.getByRole("button", { name: /10/ }));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const options = toast.success.mock.calls[0][1] as { action: { onClick: () => void } };
     options.action.onClick();
@@ -55,36 +64,39 @@ describe("MemberLearningNow", () => {
     await waitFor(() => expect(screen.getByRole("progressbar", { name: "Progress of AWS SAA" }).getAttribute("aria-valuenow")).toBe("30"));
   });
 
-  it("stops at 99% and swaps the buttons for a link to finish it in My learning", async () => {
-    render(<MemberLearningNow items={[{ ...studying, progress: 90 }]} onAdd={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "+25% progress for AWS SAA" }));
-    expect(updateLearningProgress).toHaveBeenCalledWith({ id: "a", progress: 99, from: 90 });
-    await waitFor(() => expect(screen.queryByRole("button", { name: "+10% progress for AWS SAA" })).toBeNull());
+  it("stops at 99% (never exceeds 100%) from 95% +10% or 90% +25% and swaps buttons for Finish link (E7)", async () => {
+    render(<MemberLearningNow items={[{ ...studying, progress: 95 }]} onAdd={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: /10/ }));
+    expect(updateLearningProgress).toHaveBeenCalledWith({ id: "a", progress: 99, from: 95 });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /10/ })).toBeNull());
     expect(screen.getByRole("link", { name: "Finish AWS SAA in My learning" }).getAttribute("href")).toBe("/me?tab=learning");
   });
 
-  it("puts the old value back and shows the reason when the server refuses", async () => {
+  it("puts the old value back and shows the reason when the server refuses (X1)", async () => {
     updateLearningProgress.mockResolvedValue({ ok: false, error: "Reload the page and try again." });
     render(<MemberLearningNow items={[studying]} onAdd={() => {}} />);
-    await userEvent.click(screen.getByRole("button", { name: "+10% progress for AWS SAA" }));
+    await userEvent.click(screen.getByRole("button", { name: /10/ }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Reload the page and try again.", { duration: Infinity }));
     expect(screen.getByRole("progressbar", { name: "Progress of AWS SAA" }).getAttribute("aria-valuenow")).toBe("30");
   });
 
-  it("with nothing open, says so and still offers Add learning", async () => {
+  it("with nothing open, says so and still offers Add learning and Open My learning link without underline (HP6, E10)", async () => {
     const onAdd = vi.fn();
     render(<MemberLearningNow items={[]} onAdd={onAdd} />);
     expect(screen.getByText(/Nothing yet/)).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Open My learning →" });
+    expect(link.getAttribute("href")).toBe("/me?tab=learning");
+    expect(link.className.split(/\s+/)).not.toContain("underline");
     await userEvent.click(screen.getByRole("button", { name: "Add learning" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it("shows five and points to the rest", () => {
+  it("shows five and points to the rest with arrow (E10)", () => {
     const many = Array.from({ length: 7 }, (_, i) => item({ id: `i${i}`, certificateName: `Item ${i}`, status: "in_progress", progress: 10 + i }));
     render(<MemberLearningNow items={many} onAdd={() => {}} />);
     const region = screen.getByRole("region", { name: "Learning now" });
     expect(within(region).getAllByRole("progressbar")).toHaveLength(5);
-    expect(within(region).getByRole("link", { name: "View all 7 in My learning" }).getAttribute("href")).toBe("/me?tab=learning");
+    expect(within(region).getByRole("link", { name: "View all 7 in My learning →" }).getAttribute("href")).toBe("/me?tab=learning");
   });
 });
 

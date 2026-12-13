@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { UserGuideCard, type UserGuideProps } from "@/features/guide/components/user-guide-card";
 import { PageHeader } from "@/components/app-shell/page-header";
 import type { ComboboxOption } from "@/components/entity-combobox";
 import { Button } from "@/components/ui/button";
@@ -20,6 +19,7 @@ import type { CourseOption, LearningRow } from "@/features/learning/queries";
 import type { CertificateChoice } from "@/features/records/certificate-course";
 import { RecordsRealtime } from "@/features/records/components/records-realtime";
 import type { RecordRow } from "@/features/records/queries";
+import type { MemberSkillSummary } from "@/features/skills/types";
 
 export function MemberDashboardView({
   fullName,
@@ -38,10 +38,7 @@ export function MemberDashboardView({
   courses,
   examOptions,
   subtitle,
-  guide,
 }: {
-  /** The sign-in guide: shown under the header, never above it. */
-  guide?: UserGuideProps;
   fullName: string;
   teamName: string | null;
   careerRoleName: string | null;
@@ -55,6 +52,8 @@ export function MemberDashboardView({
   learningItems?: LearningRow[];
   recordsError?: string;
   learningError?: string;
+  skillSummary?: MemberSkillSummary;
+  skillsError?: string;
   certificateOptions: CertificateChoice[];
   providers?: { id: string; name: string }[];
   aiReaderEnabled?: boolean;
@@ -77,13 +76,13 @@ export function MemberDashboardView({
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-6 pb-20">
+    <div className="flex min-w-0 flex-col gap-6 pb-24">
       <PageHeader
         title="Dashboard"
         description={subtitle}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <ExportLinks />
+            <ExportLinks variant="menu" disabled={!recordsError && !learningError && records.length + journey.length + learningItems.length === 0} />
             {/* The sheet lives in MemberCertificatesList, which is not rendered when the records failed to load. */}
             {!recordsError && (
               <Button onClick={handleAddCertificate} className="gap-1.5">
@@ -95,28 +94,26 @@ export function MemberDashboardView({
         }
       />
 
-      {guide && <UserGuideCard {...guide} />}
-
       <RecordsRealtime />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="flex flex-col gap-6 lg:col-span-4 xl:col-span-4">
-          <MemberProfileCard fullName={fullName} teamName={teamName} careerRoleName={careerRoleName} yoeYears={yoeYears} />
-        </div>
+      <MemberProfileCard fullName={fullName} teamName={teamName} careerRoleName={careerRoleName} yoeYears={yoeYears} />
 
-        <div className="flex flex-col gap-6 lg:col-span-8 xl:col-span-8">
-          <Section title="Overview">
-            {recordsError ? <SectionError title="Overview" /> : <MemberKpiCards kpis={memberKpis} learningError={learningError} />}
-          </Section>
+      <Section title="Overview">
+        {recordsError ? <SectionError title="Overview" /> : <MemberKpiCards kpis={memberKpis} learningError={learningError} />}
+      </Section>
 
-          <MemberAttentionBanner attention={attention} onRenew={(record) => setLearningSheet({ examId: record.certificateId })} />
+      <MemberAttentionBanner attention={attention} onRenew={(record) => setLearningSheet({ examId: record.certificateId })} />
 
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-5">
           {learningError ? (
             <SectionError title="Learning now" />
           ) : (
             <MemberLearningNow items={journey} onAdd={() => setLearningSheet({ examId: null })} />
           )}
+        </div>
 
+        <div className="min-w-0 lg:col-span-7">
           {recordsError ? (
             <SectionError title="My certificates" />
           ) : (

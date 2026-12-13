@@ -7,7 +7,7 @@ export function TeamScopeFilter({
   selectedTeam,
   onSelectTeam,
 }: {
-  teams: { name: string; memberCount: number }[];
+  teams: { name: string; memberCount: number | null }[];
   selectedTeam: string | null;
   onSelectTeam: (team: string | null) => void;
 }) {
@@ -42,7 +42,7 @@ export function TeamScopeFilter({
                 : "border border-border bg-card text-muted-foreground hover:bg-muted/60",
             )}
           >
-            {`${t.name} (${t.memberCount})`}
+            {t.memberCount === null ? t.name : `${t.name} (${t.memberCount})`}
           </button>
         );
       })}

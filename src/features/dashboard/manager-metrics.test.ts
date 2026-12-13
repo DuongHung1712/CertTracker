@@ -24,6 +24,7 @@ describe("manager-metrics", () => {
       expect(formatManagerSubtitle(["Team Cloud", "Team AI", "Team Data"], 3)).toBe(
         "You look after Team Cloud, Team AI and Team Data (3 members).",
       );
+      expect(formatManagerSubtitle(["Team Cloud", "Team AI"], null)).toBe("You look after Team Cloud and Team AI.");
     });
   });
 
@@ -220,7 +221,7 @@ describe("manager-metrics", () => {
   });
 });
 
-describe("manager-metrics: exam certificates only", () => {
+describe("manager-metrics: certificates only", () => {
   const completion = (partial: Parameters<typeof makeRecord>[0]) =>
     makeRecord({ certificateKind: "completion", validityMonths: null, expiryDate: null, daysToExpiry: null, expiryStatus: "No Expiry", ...partial });
 

@@ -37,13 +37,13 @@ describe("RecordsTable kind filter", () => {
   it("self mode: tabs with counts narrow the list to one kind", async () => {
     render(table("self"));
     expect(screen.getByRole("tab", { name: "All (3)" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Exam certificates (1)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Certificates (1)" })).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificates (2)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completions (2)" }));
     expect(rowNames().join("|")).toContain("Intro to Terraform");
     expect(rowNames().join("|")).not.toContain("AWS Solutions Architect");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Exam certificates (1)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Certificates (1)" }));
     expect(rowNames()).toHaveLength(1);
   });
 
@@ -51,23 +51,106 @@ describe("RecordsTable kind filter", () => {
     render(table("self"));
     expect(screen.getByRole("columnheader", { name: "Certificate" })).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Issued date" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificates (2)" }));
-    expect(screen.getByRole("button", { name: "Add certificate" })).toBeTruthy();
-    expect(screen.getByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("tab", { name: "Course completions (2)" }));
+    const addButton = screen.getByRole("button", { name: "Add certificate" });
+    expect(addButton).toBeTruthy();
+    expect(addButton.getAttribute("data-tour")).toBe("add-certificate");
+    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeNull();
+  });
+
+  it("self mode: uses compact w-fit scrollable sub-tabs without wrapping", () => {
+    render(table("self"));
+    const tablist = screen.getByRole("tablist");
+    expect(tablist.classList.contains("w-fit")).toBe(true);
+    expect(tablist.classList.contains("overflow-x-auto")).toBe(true);
+    expect(tablist.classList.contains("flex-wrap")).toBe(false);
+    expect(tablist.classList.contains("w-full")).toBe(false);
+    expect(screen.getByRole("tab", { name: "Certificates (1)" }).className).toContain("whitespace-nowrap");
+  });
+
+  it("self mode: shows ADD_HINT only when records is empty, not when filters match nothing", async () => {
+    const view = render(table("self", []));
+    expect(screen.getByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeTruthy();
+    expect(screen.getByText("Nothing added yet")).toBeTruthy();
+    view.unmount();
+
+    render(table("self"));
+    await userEvent.type(screen.getByRole("searchbox"), "no-such-cert-xyz");
+    expect(screen.getByText("Nothing found")).toBeTruthy();
+    expect(screen.queryByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeNull();
+  });
+
+  it("omits pending catalogue badge when approval is waiting even in team view, and keeps it when approved (P1-5)", () => {
+    const proposal = makeRecord({ id: "a1", certificateName: "New Cert", approval: "approved", certificateCatalogueStatus: "pending" });
+    const { unmount } = render(table("team", [proposal]));
+    expect(screen.getByText("Awaiting admin approval")).toBeTruthy();
+    unmount();
+
+    render(table("team", [{ ...proposal, approval: "waiting" }]));
+    expect(screen.queryByText("Awaiting admin approval")).toBeNull();
+    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+  });
+
+  it("shows returned approval note under Returned badge with tooltip and omits null/blank notes (P1-5)", () => {
+    render(
+      table("self", [
+        makeRecord({ id: "ret-note", certificateName: "With Note", approval: "returned", approvalNote: "Missing scan" }),
+        makeRecord({ id: "ret-null", certificateName: "Null Note", approval: "returned", approvalNote: null }),
+        makeRecord({ id: "ret-blank", certificateName: "Blank Note", approval: "returned", approvalNote: "   " }),
+      ]),
+    );
+    const noteEl = screen.getByText("Missing scan");
+    expect(noteEl.className).toContain("truncate");
+    expect(noteEl.getAttribute("data-slot")).toBe("tooltip-trigger");
+
+    const rows = screen.getAllByRole("row").slice(1);
+    const nullStatusCell = within(rows[1]!).getAllByRole("cell")[1]!;
+    expect(nullStatusCell.textContent?.trim()).toBe("Returned");
+    expect(nullStatusCell.querySelector('[data-slot="tooltip-trigger"]')).toBeNull();
+
+    const blankStatusCell = within(rows[2]!).getAllByRole("cell")[1]!;
+    expect(blankStatusCell.textContent?.trim()).toBe("Returned");
+    expect(blankStatusCell.querySelector('[data-slot="tooltip-trigger"]')).toBeNull();
+  });
+
+  it("omits pending catalogue badge in Certificate cell, keeps subtitle 'Provider · Course completion', and retains rejected badge", () => {
+    render(
+      table("self", [
+        makeRecord({
+          id: "p1",
+          certificateName: "Claude 101",
+          certificateKind: "completion",
+          providerName: "Anthropic",
+          approval: "waiting",
+          certificateCatalogueStatus: "pending",
+        }),
+        makeRecord({
+          id: "r1",
+          certificateName: "Old Cert",
+          certificateKind: "exam",
+          approval: "returned",
+          certificateCatalogueStatus: "rejected",
+        }),
+      ]),
+    );
+    expect(screen.queryByText("Awaiting admin approval")).toBeNull();
+    expect(screen.getByText("Anthropic · Course completion")).toBeTruthy();
+    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+    expect(screen.getByText("Rejected")).toBeTruthy();
   });
 
   it("team mode: a Kind select, not tabs", async () => {
     render(table("team"));
     expect(screen.queryByRole("tab")).toBeNull();
     await userEvent.click(screen.getByRole("combobox", { name: "Kind" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Course certificates" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Course completions" }));
     expect(rowNames().join("|")).not.toContain("AWS Solutions Architect");
     expect(rowNames()).toHaveLength(2);
   });
 
   it("Clear filters resets the kind", async () => {
     render(table("self"));
-    await userEvent.click(screen.getByRole("tab", { name: "Course certificates (2)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Course completions (2)" }));
     await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(rowNames()).toHaveLength(3);
     expect(screen.getByRole("tab", { name: "All (3)" }).getAttribute("aria-selected")).toBe("true");
@@ -206,7 +289,7 @@ describe("RecordsTable approval", () => {
 
   it("offers Approve and Return on another member's waiting item, Approve only on a returned one, nothing on approved", async () => {
     view({ canReview: true });
-    expect(await menuOf(/Actions for Other Member · Waiting Exam/)).toEqual(expect.arrayContaining(["Approve No proof", "Return"]));
+    expect(await menuOf(/Actions for Other Member · Waiting Exam/)).toEqual(expect.arrayContaining(["Approve No evidence", "Return"]));
     await userEvent.keyboard("{Escape}");
     const returned = await menuOf(/Actions for Other Member · Returned Exam/);
     expect(returned.join("|")).toContain("Approve");

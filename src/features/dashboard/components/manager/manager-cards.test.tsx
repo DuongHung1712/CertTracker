@@ -100,6 +100,11 @@ describe("ManagerTeamTable", () => {
   it("says so when there are no members", () => {
     expect(text(renderToStaticMarkup(<ManagerTeamTable rows={[]} showTeam={false} />))).toContain("No members in this team yet.");
   });
+
+  it("shows an em-dash and Could not load in the In progress column when learningError is set", () => {
+    const content = text(renderToStaticMarkup(<ManagerTeamTable rows={rows} showTeam={false} learningError="boom" />));
+    expect(content).toContain("— Could not load");
+  });
 });
 
 describe("TeamScopeFilter", () => {
@@ -110,6 +115,12 @@ describe("TeamScopeFilter", () => {
     expect(text(html)).toContain("Team Cloud (2)");
     expect(text(html)).toContain("Team AI (1)");
     expect(html).toContain("focus-visible:ring-2");
+  });
+
+  it("omits parenthesized member count when memberCount is null", () => {
+    const html = renderToStaticMarkup(<TeamScopeFilter teams={[{ name: "Team Cloud", memberCount: null }]} selectedTeam={null} onSelectTeam={() => {}} />);
+    expect(text(html)).toContain("Team Cloud");
+    expect(text(html)).not.toContain("(0)");
   });
 });
 

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import * as XLSX from "xlsx";
 import { buildLegacyWorkbook } from "../src/features/import/__fixtures__/legacy-workbook";
 import { signIn } from "./helpers";
@@ -205,7 +206,7 @@ test("the page offers the template and a columns guide, and the template imports
   const guide = page.getByTestId("columns-guide");
   await expect(guide).not.toHaveAttribute("open", "");
   await guide.getByText("Columns", { exact: true }).click();
-  await expect(guide.getByText("Every new certificate created by an import is an exam certificate. Add course certificates in the Catalogue.")).toBeVisible();
+  await expect(guide.getByText("Every new certificate created by an import is a certificate. Add course completions in the Catalogue.")).toBeVisible();
   await expect(guide.getByText("Required").first()).toBeVisible();
   await expect(guide).toContainText("Course studied");
   await expect(guide).toContainText("dd/mm/yyyy");

@@ -8,7 +8,7 @@ import { err, ok, type Result } from "@/lib/result";
 import { createClient } from "@/lib/supabase/server";
 
 function revalidateAfterImport(batchId: string) {
-  for (const path of ["/import", `/import/${batchId}`, "/records", "/me", "/members", "/courses"]) revalidatePath(path);
+  for (const path of ["/import", `/import/${batchId}`, "/records", "/me", "/members", "/courses", "/data-quality", "/dashboard"]) revalidatePath(path);
 }
 
 /** Admin only: `commit_import` runs as the caller, so RLS and the role check inside the function both apply. */

@@ -5,9 +5,10 @@ const hrefs = (role: "admin" | "manager" | "member", hasMember: boolean) =>
   navForUser(role, hasMember).map((item) => item.href);
 
 describe("navForUser (docs/design-system.md §4.5)", () => {
-  it("gives admins everything; 'my certificates' only when linked to a member", () => {
+  it("gives admins everything; 'My learning' and 'Quarterly goals' only when linked, and 'Skill reviews' when unlinked", () => {
     expect(hrefs("admin", false)).toEqual([
       "/dashboard",
+      "/skills",
       "/members",
       "/records",
       "/data-quality",
@@ -16,8 +17,11 @@ describe("navForUser (docs/design-system.md §4.5)", () => {
       "/import",
       "/settings",
     ]);
+    expect(navForUser("admin", false).find((item) => item.href === "/skills")?.label).toBe("Skill reviews");
+    expect(navForUser("manager", false).find((item) => item.href === "/skills")?.label).toBe("Skill reviews");
+    expect(hrefs("member", false)).not.toContain("/skills");
     expect(hrefs("admin", true)).toContain("/me");
-    expect(hrefs("admin", true)).toContain("/skills");
+    expect(navForUser("admin", true).find((item) => item.href === "/skills")?.label).toBe("My skills");
     expect(hrefs("admin", true)).toContain("/goals");
   });
 
@@ -55,6 +59,9 @@ describe("labelForPath", () => {
     expect(labelForPath("/records")).toBe("Team learning");
     expect(labelForPath("/profile")).toBe("Profile");
     expect(labelForPath("/skills")).toBe("My skills");
+    expect(labelForPath("/skills", { role: "admin", hasMember: false })).toBe("Skill reviews");
+    expect(labelForPath("/skills", { role: "manager", hasMember: false })).toBe("Skill reviews");
+    expect(labelForPath("/skills", { role: "admin", hasMember: false, viewingOtherMember: true })).toBe("Member skills");
     expect(labelForPath("/goals")).toBe("Quarterly goals");
     expect(labelForPath("/unknown")).toBe("CertTracker");
   });

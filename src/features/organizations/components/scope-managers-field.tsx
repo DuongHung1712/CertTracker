@@ -110,7 +110,7 @@ export function ScopeManagersField({
       </div>
 
       {/* Candidate checklist */}
-      <div className="h-60 divide-y divide-border overflow-y-auto rounded-lg border border-border bg-card">
+      <div className="h-60 divide-y divide-border overflow-y-auto overscroll-contain scroll-py-1 rounded-lg border border-border bg-card">
         {filtered.length === 0 ? (
           <div className="flex h-full items-center justify-center p-4 text-center text-caption text-muted-foreground">
             No matching managers found.

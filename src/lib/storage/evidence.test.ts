@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evidencePath, sniffEvidenceType } from "@/lib/storage/evidence";
+import { evidencePath, isOwnEvidencePath, sniffEvidenceType } from "@/lib/storage/evidence";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 const ascii = (text: string) => new TextEncoder().encode(text);
@@ -28,5 +28,17 @@ describe("evidencePath", () => {
   it("is member/record/timestamp.ext and never contains the uploaded file name", () => {
     expect(evidencePath("m-1", "r-1", "application/pdf", 1700000000000)).toBe("m-1/r-1/1700000000000.pdf");
     expect(evidencePath("m-1", "r-1", "image/jpeg", 1)).toBe("m-1/r-1/1.jpg");
+  });
+});
+
+describe("isOwnEvidencePath", () => {
+  it("accepts only direct files under memberId/recordId/", () => {
+    expect(isOwnEvidencePath("m-1", "r-1", "m-1/r-1/123.pdf")).toBe(true);
+    expect(isOwnEvidencePath("m-1", "r-1", "m-2/r-1/123.pdf")).toBe(false);
+    expect(isOwnEvidencePath("m-1", "r-1", "m-1/r-2/123.pdf")).toBe(false);
+    expect(isOwnEvidencePath("m-1", "r-1", "m-1/r-1/../x.pdf")).toBe(false);
+    expect(isOwnEvidencePath("m-1", "r-1", "m-1/r-1/sub/1.pdf")).toBe(false);
+    expect(isOwnEvidencePath("m-1", "r-1", "m-1/r-1/")).toBe(false);
+    expect(isOwnEvidencePath("m-1", "r-1", null)).toBe(false);
   });
 });

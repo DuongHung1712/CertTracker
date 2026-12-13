@@ -54,9 +54,34 @@ describe("AiFileCard", () => {
   it("explains the feature, says where the file goes and offers the manual way", () => {
     render(<Harness />);
     expect(screen.getByText(/have your certificate file/i)).toBeTruthy();
-    expect(screen.getByText(/AI fills in the form for you/i)).toBeTruthy();
-    expect(screen.getByText(/sent to an AI service \(DeepSeek\)/i)).toBeTruthy();
-    expect(screen.getByText(/skip this and fill in the form below/i)).toBeTruthy();
+    expect(screen.getByText(/auto-fill the form/i)).toBeTruthy();
+    expect(screen.getByText("DeepSeek AI · First 3 PDF pages · Review before saving")).toBeTruthy();
+    expect(screen.getByText(/skip and fill below/i)).toBeTruthy();
+  });
+
+  it("hides the upload invite after a file is chosen and places Read again inline with the status", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ suggestion: suggestion() })));
+    render(<Harness />);
+    await choose();
+    const statusText = await screen.findByText("AI filled 2 fields. Check them before saving.");
+    expect(screen.queryByText(/have your certificate file/i)).toBeNull();
+    const retryBtn = screen.getByRole("button", { name: /read again/i });
+    expect(statusText.parentElement).toBe(retryBtn.parentElement);
+    expect(statusText.parentElement?.className).toContain("justify-between");
+  });
+
+  it("hides Read again while reading and places it inline on failure", async () => {
+    let release: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (release = resolve))));
+    render(<Harness />);
+    await choose();
+    await screen.findByText(/reading your file/i);
+    expect(screen.queryByRole("button", { name: /read again/i })).toBeNull();
+    release(json({ error: "The AI took too long to answer." }, 422));
+    const errText = await screen.findByText("The AI took too long to answer.");
+    const retryBtn = screen.getByRole("button", { name: /read again/i });
+    expect(errText.parentElement).toBe(retryBtn.parentElement);
+    expect(errText.parentElement?.className).toContain("justify-between");
   });
 
   it("reads the file as soon as it is chosen, once", async () => {
@@ -168,8 +193,7 @@ describe("AiFileCard", () => {
 describe("AiFileCard: where the file goes", () => {
   it("says it is sent to DeepSeek, and that only the first 3 PDF pages are read, before the drop area", () => {
     render(<Harness />);
-    const note = screen.getByText(/sent to an AI service \(DeepSeek\)/i);
-    expect(note.textContent).toMatch(/first 3 pages/);
+    const note = screen.getByText("DeepSeek AI · First 3 PDF pages · Review before saving");
     const dropzone = document.getElementById("record-ai-file") as HTMLElement;
     expect(note.compareDocumentPosition(dropzone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

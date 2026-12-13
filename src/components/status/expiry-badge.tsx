@@ -53,6 +53,11 @@ export function ExpiryBadge({
   const { tone, label } = expiryMeta(expiryStatus);
   const Icon = TONE_ICON[tone];
   const detail = expiryDetail({ status: expiryStatus, daysToExpiry, expiryDate, kind });
+  const tooltipText = !counted
+    ? detail !== label
+      ? `${detail} · Not counted yet`
+      : "Not counted yet"
+    : detail;
 
   return (
     <Tooltip>
@@ -69,9 +74,10 @@ export function ExpiryBadge({
         render={
           <span
             data-status-tone={tone}
+            data-counted={counted ? "true" : "false"}
             className={cn(
               "inline-flex h-6 items-center gap-1 rounded-sm border px-1.5 text-caption font-medium whitespace-nowrap",
-              TONE_CLASS[tone],
+              counted ? TONE_CLASS[tone] : "border-dashed border-border bg-muted text-muted-foreground",
               className,
             )}
           />
@@ -81,8 +87,9 @@ export function ExpiryBadge({
         <Icon aria-hidden className="size-3.5" />
         {label}
         {detail !== label && <span className="sr-only">, {detail}</span>}
+        {!counted && <span className="sr-only"> (not counted yet)</span>}
       </TooltipTrigger>
-      <TooltipContent>{detail}</TooltipContent>
+      <TooltipContent>{tooltipText}</TooltipContent>
     </Tooltip>
   );
 }

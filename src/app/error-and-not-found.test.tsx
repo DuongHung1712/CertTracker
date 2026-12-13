@@ -27,7 +27,7 @@ describe("not-found boundaries", () => {
     const { container } = render(<Component />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Page not found" })).toBeDefined();
-    const link = screen.getByRole("link", { name: "Go to dashboard" });
+    const link = screen.getByRole("link", { name: /^(Go to dashboard|Back to Dashboard)$/i });
     expect(link.getAttribute("href")).toBe("/dashboard");
     expect(Boolean(container.querySelector("main"))).toBe(expectsMain);
   });
@@ -45,7 +45,7 @@ describe("error boundaries", () => {
     const { container } = render(<Component error={error} reset={reset} />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Something went wrong" })).toBeDefined();
-    expect(screen.getByRole("link", { name: "Go to dashboard" }).getAttribute("href")).toBe("/dashboard");
+    expect(screen.getByRole("link", { name: /^(Go to dashboard|Back to Dashboard)$/i }).getAttribute("href")).toBe("/dashboard");
     expect(document.body.textContent).not.toContain("secret db failure");
     expect(Boolean(container.querySelector("main"))).toBe(expectsMain);
 

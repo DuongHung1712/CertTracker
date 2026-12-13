@@ -36,7 +36,7 @@ export function AdminHeader({
               <span>Filter Explorer</span>
             </Button>
           )}
-          <ExportLinks label="Export CSV" />
+          <ExportLinks variant="menu" />
         </div>
       }
     />

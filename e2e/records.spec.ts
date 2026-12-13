@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { fieldLabel, signIn } from "./helpers";
 import { createCompletionFixture, sweepCompletionFixtures } from "./support/completion-fixture";
 import { fillDatePassed, openOwnCertificateForm } from "./support/pilot-member";
@@ -109,7 +110,7 @@ test("admin adds a record with evidence, opens it, and deletes it", async ({ pag
     }).toPass({ timeout: 15_000 });
     // The Evidence column shows the same file without opening the menu.
     await page.keyboard.press("Escape");
-    await expect(row.getByRole("link", { name: "Proof file attached" })).toHaveAttribute("href", /^\/api\/records\/[0-9a-f-]+\/evidence$/);
+    await expect(row.getByRole("link", { name: "Evidence file attached" })).toHaveAttribute("href", /^\/api\/records\/[0-9a-f-]+\/evidence$/);
     await openRowMenu(row);
     const href = await link.getAttribute("href");
     expect(href).toMatch(/^\/api\/records\/[0-9a-f-]+\/evidence$/);
@@ -161,16 +162,16 @@ test("the kind choice filters the certificate picker, clears the pick, and a reo
     await page.getByRole("button", { name: "Add certificate" }).click();
     const dialog = page.getByRole("dialog");
     // Exam is the default: the completion is not offered.
-    await expect(dialog.getByRole("tab", { name: "Exam certificate" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("tab", { name: "Certificate" })).toHaveAttribute("aria-selected", "true");
     await dialog.getByLabel(fieldLabel("Certificate")).fill(completion.certificateName);
     await expect(page.getByRole("option", { name: completion.optionName })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await dialog.getByLabel(fieldLabel("Certificate")).fill("aws");
     await page.getByRole("option", { name: AWS }).click();
-    // Switching the kind clears the certificate; a course certificate has an issue date, not a date passed.
-    await dialog.getByRole("tab", { name: "Course certificate" }).click();
-    await expect(dialog.getByLabel(fieldLabel("Course certificate"))).toHaveValue("");
-    await pickOption(page, dialog, "Course certificate", completion.certificateName, completion.optionName);
+    // Switching the kind clears the certificate; a course completion has an issue date, not a date passed.
+    await dialog.getByRole("tab", { name: "Course completion" }).click();
+    await expect(dialog.getByLabel(fieldLabel("Course completion"))).toHaveValue("");
+    await pickOption(page, dialog, "Course completion", completion.certificateName, completion.optionName);
     await expect(dialog.getByLabel(fieldLabel("Issue date"))).toBeVisible();
     await expect(dialog.getByLabel(fieldLabel("Date passed"))).toHaveCount(0);
 
@@ -180,13 +181,13 @@ test("the kind choice filters the certificate picker, clears the pick, and a reo
     await expect(dialog).toHaveCount(0);
     await page.getByRole("button", { name: "Add certificate" }).click();
     await expect(page.getByRole("dialog").getByLabel(fieldLabel("Certificate"))).toHaveValue("");
-    await expect(page.getByRole("dialog").getByRole("tab", { name: "Exam certificate" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("dialog").getByRole("tab", { name: "Certificate" })).toHaveAttribute("aria-selected", "true");
   } finally {
     await completion.remove();
   }
 });
 
-test("a record for a course certificate saves the granting course, and the table shows the kind", async ({ page }) => {
+test("a record for a course completion saves the granting course, and the table shows the kind", async ({ page }) => {
   const completion = await createCompletionFixture();
   try {
     await signIn(page, "admin@certtracker.test");
@@ -194,23 +195,23 @@ test("a record for a course certificate saves the granting course, and the table
     await page.getByRole("button", { name: "Add certificate" }).click();
     const dialog = page.getByRole("dialog");
     await pickOption(page, dialog, "Member", "nguyen", "Nguyễn Văn An");
-    await dialog.getByRole("tab", { name: "Course certificate" }).click();
-    await pickOption(page, dialog, "Course certificate", completion.certificateName, completion.optionName);
+    await dialog.getByRole("tab", { name: "Course completion" }).click();
+    await pickOption(page, dialog, "Course completion", completion.certificateName, completion.optionName);
     await dialog.getByLabel(fieldLabel("Issue date")).fill("01/06/2026");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByText("Added course certificate")).toBeVisible();
+    await expect(page.getByText("Added course completion")).toBeVisible();
 
     const admin = await signInAsSeedAdmin();
     const saved = await admin.from("training_records").select("course_id").eq("member_id", AN).eq("certificate_id", completion.certificateId).single();
     expect(saved.data?.course_id).toBe(completion.courseId);
     const row = recordRow(page, "Nguyễn Văn An", completion.certificateName);
-    await expect(row).toContainText("Course certificate");
+    await expect(row).toContainText("Course completion");
   } finally {
     await completion.remove();
   }
 });
 
-test("the Kind filter separates exam certificates from course certificates, and the dashboard counts them apart", async ({ page }) => {
+test("the Kind filter separates certificates from course completions, and the dashboard counts them apart", async ({ page }) => {
   const completion = await createCompletionFixture();
   try {
     const admin = await signInAsSeedAdmin();
@@ -227,12 +228,12 @@ test("the Kind filter separates exam certificates from course certificates, and 
     const examRow = recordRow(page, "Nguyễn Văn An", AWS);
 
     await page.getByRole("combobox", { name: "Kind" }).click();
-    await page.getByRole("option", { name: "Course certificates" }).click();
+    await page.getByRole("option", { name: "Course completions" }).click();
     await expect(completionRow).toBeVisible();
     await expect(examRow).toHaveCount(0);
 
     await page.getByRole("combobox", { name: "Kind" }).click();
-    await page.getByRole("option", { name: "Exam certificates" }).click();
+    await page.getByRole("option", { name: "Certificates" }).click();
     await expect(examRow).toBeVisible();
     await expect(completionRow).toHaveCount(0);
 
@@ -364,7 +365,7 @@ test("/records?search=<member> opens the admin's list already searched", async (
     await page.goto(`/records?search=${encodeURIComponent("Lê Minh Châu")}`);
     await expect(page.getByRole("button", { name: "Lê Minh Châu", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Nguyễn Văn An", exact: true })).toHaveCount(0);
-    await expect(page.getByPlaceholder(/Search by/)).toHaveValue("Lê Minh Châu");
+    await expect(page.getByPlaceholder(/Search member, team/)).toHaveValue("Lê Minh Châu");
   } finally {
     await removeChauCertificates();
   }
@@ -455,7 +456,7 @@ test("member uploads, opens and removes evidence on their own certificate", asyn
     expect(response.status()).toBe(307);
     expect(response.headers()["location"]).toContain("/storage/v1/object/sign/certificates/");
     await page.keyboard.press("Escape");
-    await expect(row.getByRole("link", { name: "Proof file attached" })).toBeVisible();
+    await expect(row.getByRole("link", { name: "Evidence file attached" })).toBeVisible();
 
     // Remove it through the sheet.
     await clickMenuItem(page, row, "Edit");
@@ -475,7 +476,7 @@ test("member uploads, opens and removes evidence on their own certificate", asyn
     }).toPass({ timeout: 15_000 });
     await page.keyboard.press("Escape");
     // Still a certificate, now without proof: the Evidence column shows the gap.
-    await expect(row.getByText("No proof yet")).toBeVisible();
+    await expect(row.getByText("No evidence yet")).toBeVisible();
   } finally {
     await removeChauCertificates();
   }
@@ -514,7 +515,7 @@ test("a member's My learning page offers Certificates and Learning tabs, each wi
   await expect(page.getByRole("heading", { name: "My learning", level: 1 })).toBeVisible();
   await expect(page.getByText("Your certificates, and the courses and exams you are working on.")).toBeVisible();
   await expect(page.getByRole("tab", { name: "Certificates (0)" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText("Passed an exam or finished a course? Add the certificate with its proof.")).toBeVisible();
+  await expect(page.getByText("Passed an exam or finished a course? Add the certificate with its evidence.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add certificate" })).toBeVisible();
   await page.getByRole("tab", { name: "Learning (1)" }).click();
   await expect(page).toHaveURL(/\/me\?tab=learning$/);

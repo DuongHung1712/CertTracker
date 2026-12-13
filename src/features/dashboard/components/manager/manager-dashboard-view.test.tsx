@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
+import { cleanup, render as renderDom, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { doneRecord, makeRecord } from "@/features/records/__fixtures__/record-row";
 import type { RecordRow } from "@/features/records/queries";
 
@@ -20,6 +23,8 @@ const RECORDS: RecordRow[] = [
   doneRecord(45, { id: "r-45", memberId: "m2", memberName: "Lê Minh Châu", certificateName: "Course FortyFive" }),
   makeRecord({ id: "r-ip", memberId: "m2", memberName: "Lê Minh Châu", certificateName: "Course Planned", status: "in_progress", progress: 40, issuedDate: null, expiryDate: null, daysToExpiry: null, expiryStatus: null }),
 ];
+
+afterEach(cleanup);
 
 function render({
   records = RECORDS,
@@ -93,15 +98,30 @@ describe("ManagerDashboardView: composition", () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
-  it("offers export and View learning once (header only)", () => {
+  it("offers the Export menu and View learning once (header only)", async () => {
     const html = render();
-    expect(count(html, "/api/export/records")).toBe(1);
+    expect(html).not.toContain("Download team data");
     expect(count(html, ">View learning<")).toBe(1);
+
+    renderDom(
+      <ManagerDashboardView
+        greeting="Good morning, Manager"
+        subtitle="You look after Team Cloud (3 members)."
+        managedTeamNames={["Team Cloud"]}
+        records={RECORDS}
+        members={MEMBERS}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    const csvItem = await screen.findByRole("menuitem", { name: "Export CSV" });
+    const xlsxItem = await screen.findByRole("menuitem", { name: "Export Excel" });
+    expect(csvItem.getAttribute("href")).toBe("/api/export/records?format=csv");
+    expect(xlsxItem.getAttribute("href")).toBe("/api/export/records?format=xlsx");
   });
 
   it("hides header export and duplicate View learning when no teams are assigned", () => {
     const html = render({ teams: [], records: [] });
-    expect(count(html, "/api/export/records")).toBe(0);
+    expect(html).not.toContain(">Export<");
     expect(count(html, ">View learning<")).toBe(1);
   });
 });
@@ -169,23 +189,59 @@ describe("ManagerDashboardView: real data and real actions only", () => {
     expect(html.toLowerCase()).not.toContain("dossier");
   });
 
-  it("gives every link an app route, and has no button or input of its own for a single team", () => {
+  it("gives every link an app route, and has only the Export menu trigger button for a single team", () => {
     const html = render();
     const hrefs = [...html.matchAll(/<a\b[^>]*>/g)].map((m) => /href="([^"]*)"/.exec(m[0])?.[1]);
     expect(hrefs.length).toBeGreaterThan(0);
     for (const href of hrefs) expect(href, "every <a> has an in-app href").toMatch(/^\//);
     expect(html).not.toContain("<input");
-    expect(html).not.toContain("<button");
+    expect(html.match(/<button\b/g)).toHaveLength(1);
   });
 });
 
 describe("ManagerDashboardView: failures are not shown as empty", () => {
-  it("shows an error, not 'No teams assigned yet', when the teams could not be loaded", () => {
+  it("shows an error and 'Your teams could not be loaded.' instead of 'No teams assigned yet' when the teams could not be loaded", () => {
     const html = renderToStaticMarkup(
       <ManagerDashboardView greeting="Good morning, Manager" subtitle="No teams assigned yet." managedTeamNames={[]} teamsError="boom" records={[]} members={[]} />,
     );
+    expect(html).toContain("Your teams could not be loaded.");
     expect(html).toContain("Could not load");
+    expect(html).not.toContain("No teams assigned yet.");
     expect(html).not.toContain("No teams assigned yet</");
+  });
+
+  it("omits (0) member counts in the team scope filter when members fail to load", () => {
+    const html = renderToStaticMarkup(
+      <ManagerDashboardView
+        greeting="Good morning, Manager"
+        subtitle="You look after Team Cloud and Team AI."
+        managedTeamNames={["Team Cloud", "Team AI"]}
+        records={RECORDS}
+        members={[]}
+        membersError="boom"
+      />,
+    );
+    const content = textOf(html);
+    expect(content).toContain("You look after Team Cloud and Team AI.");
+    expect(content).not.toContain("(0 members)");
+    expect(content).not.toContain("Team Cloud (0)");
+    expect(content).not.toContain("Team AI (0)");
+  });
+
+  it("shows em-dash and 'Could not load' for learning-derived numbers when learning fails to load", () => {
+    const html = renderToStaticMarkup(
+      <ManagerDashboardView
+        greeting="Good morning, Manager"
+        subtitle="You look after Team Cloud (3 members)."
+        managedTeamNames={["Team Cloud"]}
+        records={RECORDS}
+        members={MEMBERS}
+        learningError="boom"
+      />,
+    );
+    const team = textOf(region(html, "My team"));
+    expect(team).toContain("— Could not load");
+    expect(textOf(region(html, "Needs attention"))).toContain("Learning items could not be loaded");
   });
 
   it("shows one error per section, never an all clear, when the records could not be loaded", () => {

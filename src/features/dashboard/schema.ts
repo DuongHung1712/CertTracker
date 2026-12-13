@@ -13,7 +13,7 @@ export type DashboardKpis = {
   totalMembers: number; totalRecords: number; doneRecords: number; inProgressRecords: number;
   notStartedRecords: number; activeCerts: number; expiring60Certs: number; expiringSoonCerts: number;
   expiredCerts: number; noExpiryCerts: number;
-  /** Course completions; the five expiry counts above hold exam certificates only. */
+  /** Course completions; the five expiry counts above hold certificates only. */
   completionDoneRecords: number; completionInProgressRecords: number;
   /** Completed items (either kind) waiting for approval; they are in no other count. */
   waitingRecords: number;

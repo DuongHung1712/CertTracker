@@ -180,14 +180,14 @@ export function CertificateSheet({
                 onChange={(id) => field.onChange(id || null)}
                 options={courses.map((course) => ({ id: course.id, label: course.name }))}
                 placeholder="Choose a course"
-                emptyText={hasCourses ? "Every course already grants a course certificate." : "No courses yet. Add a course first."}
+                emptyText={hasCourses ? "Every course already grants a course completion." : "No courses yet. Add a course first."}
                 aria-required
                 aria-invalid={!!errors.courseId}
               />
             )}
           />
           <FieldDescription>
-            A course certificate needs its granting course first.{" "}
+            A course completion needs its granting course first.{" "}
             <Link href="/courses?tab=courses" onClick={() => onOpenChange(false)} className="underline">
               {hasCourses ? "Open the Courses tab" : "Add one in the Courses tab"}
             </Link>

@@ -21,16 +21,16 @@ describe("describeIssue", () => {
   });
   it("tells the admin when a missing validity can be ignored", () => {
     expect(describeIssue(row({ type: "certificate_no_validity" }))).toBe(
-      "No validity period is set. Ignore this if the exam certificate does not expire.",
+      "No validity period is set. Ignore this if the certificate does not expire.",
     );
   });
 });
 
 describe("proposals", () => {
-  it("says who proposed it, and that approving a course adds its course certificate", () => {
+  it("says who proposed it, and that approving a course adds its course completion", () => {
     expect(describeIssue(row({ type: "certificate_proposal", since: "2026-11-20" }))).toBe("Proposed by M001 An on 20/11/2026.");
     expect(describeIssue(row({ type: "course_proposal", since: "2026-11-20", memberCode: null, memberName: null }))).toBe(
-      "Proposed by a member on 20/11/2026. Approve also adds a course certificate.",
+      "Proposed by a member on 20/11/2026. Approve also adds a course completion.",
     );
   });
   it("opens the Catalogue tab it belongs to, searched for the proposed name", () => {
@@ -46,7 +46,7 @@ describe("proposals", () => {
 });
 
 describe("ISSUE_META labels", () => {
-  it("says that only exam certificates are checked for a missing validity", () => {
+  it("says that only certificates are checked for a missing validity", () => {
     expect(ISSUE_META.certificate_no_validity.label).toBe("Exam validity not set");
   });
 });

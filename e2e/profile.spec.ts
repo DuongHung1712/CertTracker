@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { expect, test } from "./support/test";
 import { fieldLabel, signIn } from "./helpers";
 import { inviteLink } from "./support/accounts";
 import { addSeedManagerProgramScope, MANAGER_USER_ID, removeSeedManagerProgramScope, SEED_PROGRAM_NAME } from "./support/manager-scopes";

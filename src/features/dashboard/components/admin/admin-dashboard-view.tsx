@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { UserGuideCard, type UserGuideProps } from "@/features/guide/components/user-guide-card";
 import { EmptyState } from "@/components/data/empty-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
@@ -11,7 +10,7 @@ import { Section, SectionError } from "@/features/dashboard/components/section";
 import { SummaryTile } from "@/features/dashboard/components/summary-tile";
 import { WaitingTile } from "@/features/dashboard/components/waiting-tile";
 import type { AdminDashboardData } from "@/features/dashboard/load";
-import { examDoneCerts, expiringCerts, roundedShare, validCerts } from "@/features/dashboard/metrics";
+import { examDoneCerts, expiringCerts, formatRate, ratePercent, validCerts } from "@/features/dashboard/metrics";
 import { buildExplorerTabs } from "@/features/dashboard/view-model";
 import { isProposal } from "@/features/data-quality/issues";
 import { formatNumber } from "@/lib/format";
@@ -36,14 +35,13 @@ function NoRecords() {
  * What an admin does here: approve, renew and fix. Four numbers, one list of what needs attention, and the Explorer to dig into
  * a team, a certificate type, a provider or a certificate. The individual ranking is one click away at the bottom.
  */
-export function AdminDashboardView({ greeting, subtitle, kpis, certificates, teams, certTypes, providers, ranking, records, dqIssues, learningError, guide }: AdminDashboardData & { guide?: UserGuideProps }) {
+export function AdminDashboardView({ greeting, subtitle, kpis, certificates, teams, certTypes, providers, ranking, records, dqIssues, learningError }: AdminDashboardData) {
   const noRecords = kpis.ok && kpis.data.totalRecords === 0;
   const proposalCount = dqIssues.ok ? dqIssues.data.filter((issue) => isProposal(issue.type)).length : 0;
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <AdminHeader greeting={greeting} subtitle={subtitle} showFilterButton={!noRecords} />
-      {guide && <UserGuideCard {...guide} />}
       <RecordsRealtime />
 
       {learningError && (
@@ -102,7 +100,7 @@ function Tiles({ kpis }: { kpis: Extract<AdminDashboardData["kpis"], { ok: true 
       <SummaryTile
         label="Valid certificates"
         value={valid}
-        summary={examDone === 0 ? "No completed certificates yet" : `of ${formatNumber(examDone)} completed · ${roundedShare(valid, examDone)}%`}
+        summary={examDone === 0 ? "No completed certificates yet" : `of ${formatNumber(examDone)} completed · ${formatRate(ratePercent(valid, examDone))}`}
         footer={pluralize(kpis.totalMembers, "active member")}
       />
       <SummaryTile

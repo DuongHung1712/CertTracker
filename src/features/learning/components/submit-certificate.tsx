@@ -10,7 +10,7 @@ import type { CertificateChoice } from "@/features/records/certificate-course";
 import { RecordSheet } from "@/features/records/components/record-sheet";
 import type { RecordRow } from "@/features/records/queries";
 
-/** Which certificate a learning item can end in: its exam, its course's course certificate, both, or none yet. */
+/** Which certificate a learning item can end in: its exam, its course's course completion, both, or none yet. */
 export function submitTargets(row: LearningRow, completionByCourse: Map<string, string>): { exam?: string; completion?: string } {
   const completion = row.courseId ? completionByCourse.get(row.courseId) : undefined;
   return {
@@ -22,7 +22,7 @@ export function submitTargets(row: LearningRow, completionByCourse: Map<string, 
 /**
  * "Add certificate" on a learning item (decision #72): opens the certificate sheet prefilled. Saving the
  * certificate completes the item in the database (trigger training_records_close_learning), whatever path added
- * the certificate. A course without a course certificate yet proposes one when the user can propose.
+ * the certificate. A course without a course completion yet proposes one when the user can propose.
  */
 export function SubmitCertificate({
   row,
@@ -75,10 +75,10 @@ export function SubmitCertificate({
             </DialogHeader>
             <div className="flex flex-col gap-2">
               <Button type="button" variant="outline" onClick={() => setChosen(targets.exam)}>
-                {row.targetCertificateName ? `Exam certificate: ${row.targetCertificateName}` : "Exam certificate"}
+                {row.targetCertificateName ? `Certificate: ${row.targetCertificateName}` : "Certificate"}
               </Button>
               <Button type="button" variant="outline" onClick={() => setChosen(targets.completion)}>
-                {row.courseName ? `Course certificate: ${row.courseName}` : "Course certificate"}
+                {row.courseName ? `Course completion: ${row.courseName}` : "Course completion"}
               </Button>
             </div>
           </DialogContent>
@@ -98,11 +98,11 @@ export function SubmitCertificate({
           <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Course certificate missing</DialogTitle>
+                <DialogTitle>Course completion missing</DialogTitle>
                 <DialogDescription>
                   {canAddToCatalogue
-                    ? "This course does not grant a course certificate yet. Add one in the Catalogue first."
-                    : "This course does not grant a course certificate yet. Ask an admin to add it to the Catalogue."}
+                    ? "This course does not grant a course completion yet. Add one in the Catalogue first."
+                    : "This course does not grant a course completion yet. Ask an admin to add it to the Catalogue."}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>

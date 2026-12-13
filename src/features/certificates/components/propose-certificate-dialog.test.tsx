@@ -107,7 +107,7 @@ describe("ProposeCertificateDialog", () => {
     expect(alert.textContent).toContain("This certificate is already in the Catalogue.");
   });
 
-  it("renders course certificate wording when kind is completion", () => {
+  it("renders course completion wording when kind is completion", () => {
     render(
       <ProposeCertificateDialog
         open
@@ -119,8 +119,8 @@ describe("ProposeCertificateDialog", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Propose a new course certificate" })).toBeTruthy();
-    expect((screen.getByLabelText(/^Course certificate name/) as HTMLInputElement).value).toBe("ML Specialization");
+    expect(screen.getByRole("heading", { name: "Propose a new course completion" })).toBeTruthy();
+    expect((screen.getByLabelText(/^Course completion name/) as HTMLInputElement).value).toBe("ML Specialization");
   });
   it("preselects the provider given by id", () => {
     render(

@@ -84,6 +84,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".worktrees/**",
     ".agents/**",
+    "qa-artifacts/**",
   ]),
 ]);
 

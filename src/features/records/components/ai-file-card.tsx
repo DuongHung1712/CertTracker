@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { RotateCw, Sparkles } from "lucide-react";
 import { FileDropzone } from "@/components/file-dropzone";
 import { Button } from "@/components/ui/button";
 import type { CertificateSuggestion } from "@/features/records/ai-read";
@@ -114,19 +114,38 @@ export function AiFileCard({
   const shown: Status = file ? status : { kind: "idle" };
   const filled = filledCount ?? (shown.kind === "done" ? shown.filled : 0);
 
+  const readAgainButton = file ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-auto shrink-0 gap-1.5 px-2 py-1 text-caption text-muted-foreground hover:text-foreground"
+      onClick={() => void read(file)}
+    >
+      <RotateCw aria-hidden className="size-3.5" />
+      Read again
+    </Button>
+  ) : null;
+
   return (
-    <section aria-labelledby="ai-file-card-title" className="flex flex-col gap-3 rounded-lg border border-input bg-card p-4">
-      <div className="flex flex-col gap-1">
-        <h3 id="ai-file-card-title" className="flex items-center gap-2 text-body font-medium text-foreground">
-          <Sparkles aria-hidden className="size-4 text-primary" />
-          Have your certificate file?
-        </h3>
-        <p className="text-caption text-muted-foreground">Upload it and AI fills in the form for you. No file? Skip this and fill in the form below.</p>
-      </div>
-      {/* Before the dropzone: choosing a file sends it at once, so the member must know where it goes first. */}
-      <p className="text-caption text-muted-foreground">
-        The file is sent to an AI service (DeepSeek) to read it. You check everything before saving. For a PDF, only the first {MAX_PAGES} pages are read.
-      </p>
+    <section
+      aria-labelledby={file ? undefined : "ai-file-card-title"}
+      aria-label={file ? "Certificate file AI reader" : undefined}
+      className="flex flex-col gap-3 rounded-lg border border-input bg-card p-4"
+    >
+      {!file && (
+        <div className="flex flex-col gap-1">
+          <h3 id="ai-file-card-title" className="flex items-center gap-2 text-body font-medium text-foreground">
+            <Sparkles aria-hidden className="size-4 text-primary" />
+            Have your certificate file?
+          </h3>
+          <p className="text-caption text-muted-foreground">Upload to auto-fill the form, or skip and fill below.</p>
+          {/* Before the dropzone: choosing a file sends it at once, so the member must know where it goes first. */}
+          <p className="text-caption text-muted-foreground">
+            DeepSeek AI · First {MAX_PAGES} PDF pages · Review before saving
+          </p>
+        </div>
+      )}
       <FileDropzone id="record-ai-file" file={file} onChange={handleChange} accept={EVIDENCE_ACCEPT} maxBytes={MAX_EVIDENCE_BYTES} onReject={onReject} />
       {fileError && (
         <p role="alert" className="text-caption text-destructive">
@@ -136,21 +155,24 @@ export function AiFileCard({
       <div role="status" aria-live="polite" className="flex flex-col gap-2.5 text-body">
         {shown.kind === "reading" && <p className="text-muted-foreground">Reading your file…</p>}
         {shown.kind === "done" && (
-          <p className="font-medium text-foreground">
-            {filled > 0
-              ? `AI filled ${pluralize(filled, "field")}. Check them before saving.`
-              : shown.filled > 0
-                ? "No field holds the AI's answer any more. Check the form below."
-                : "AI could not fill any field. Fill in the form below."}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <p className="min-w-0 flex-1 basis-56 text-caption font-medium text-foreground">
+              {filled > 0
+                ? `AI filled ${pluralize(filled, "field")}. Check them before saving.`
+                : shown.filled > 0
+                  ? "No field holds the AI's answer any more. Check the form below."
+                  : "AI could not fill any field. Fill in the form below."}
+            </p>
+            {readAgainButton}
+          </div>
         )}
-        {shown.kind === "failed" && <p className="text-destructive">{shown.message}</p>}
+        {shown.kind === "failed" && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <p className="min-w-0 flex-1 basis-56 text-caption text-destructive">{shown.message}</p>
+            {readAgainButton}
+          </div>
+        )}
         {shown.kind === "done" && resultCard}
-        {(shown.kind === "done" || shown.kind === "failed") && file && (
-          <Button type="button" variant="ghost" className="w-fit" onClick={() => void read(file)}>
-            Read again
-          </Button>
-        )}
         {shown.kind === "done" && missing.length > 0 && (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-medium">Still needed:</span>

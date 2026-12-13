@@ -110,7 +110,7 @@ export async function importRehearsalFile(page: Page): Promise<() => Promise<voi
 }
 
 /**
- * True when supabase/catalog/courses.sql was run on this database: its exam certificates all carry a link, the rows the
+ * True when supabase/catalog/courses.sql was run on this database: its certificates all carry a link, the rows the
  * rehearsal import creates never do. The sweep must then leave the catalogue names alone, they are real rows.
  */
 async function isCatalogueLoaded(admin: Admin, catalogue: CatalogueCourse[]): Promise<boolean> {

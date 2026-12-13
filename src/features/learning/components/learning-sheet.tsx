@@ -25,6 +25,8 @@ import type { CourseOption, LearningRow } from "@/features/learning/queries";
 import { learningSchema } from "@/features/learning/schema";
 import { RECORD_STATUSES } from "@/features/records/schema";
 import { formatDate } from "@/lib/format";
+import { FormTour, FormTourButton, useFormTour } from "@/features/tour/components/form-tour";
+import { addLearningTourSteps } from "@/features/tour/steps";
 
 const STATUS_OPTIONS: SelectOption[] = RECORD_STATUSES.map((status) => ({ id: status, name: RECORD_STATUS_LABEL[status] }));
 
@@ -42,12 +44,23 @@ const GOALS: { goal: Goal; label: string; selfHint: string; teamHint: string }[]
   {
     goal: "course",
     label: "A course",
-    selfHint: "A course that gives a course certificate when you finish, with no exam to sit.",
-    teamHint: "A course that gives a course certificate when finished, with no exam to sit.",
+    selfHint: "A course that gives a course completion when you finish, with no exam to sit.",
+    teamHint: "A course that gives a course completion when finished, with no exam to sit.",
   },
 ];
 
 /** Add or edit a learning item: a course, an exam being prepared for, or both (decision #72). */
+/** Form field -> its input id, in on-screen order, so a failed submit focuses the first invalid field. */
+const FIELD_INPUT_ID: Record<string, string> = {
+  memberId: "learning-member",
+  targetCertificateId: "learning-exam",
+  courseId: "learning-course",
+  status: "learning-status",
+  progress: "learning-progress",
+  plannedDate: "learning-planned",
+  finishedDate: "learning-finished",
+};
+
 export function LearningSheet({
   open,
   onOpenChange,
@@ -157,13 +170,24 @@ export function LearningSheet({
     form.clearErrors(["courseId", "targetCertificateId"]);
   }
 
-  const submit = form.handleSubmit(onSubmit);
+  function focusFirstError(fieldErrors: Record<string, unknown>) {
+    const first = Object.keys(FIELD_INPUT_ID).find((field) => field in fieldErrors);
+    if (first) document.getElementById(FIELD_INPUT_ID[first])?.focus();
+  }
+
+  const submit = form.handleSubmit(onSubmit, focusFirstError);
   function handleSave(event: FormEvent<HTMLFormElement>) {
     if (goal === "exam" && !targetId) {
       event.preventDefault();
       form.setError("targetCertificateId", {
         message: forSelf ? "Choose the exam you are preparing for" : "Choose the exam the member is preparing for",
       });
+      if (!fixedMemberId && !memberId) {
+        form.setError("memberId", { message: "Choose a member" });
+        document.getElementById("learning-member")?.focus();
+      } else {
+        document.getElementById("learning-exam")?.focus();
+      }
       return;
     }
     if (duplicate) {
@@ -194,6 +218,16 @@ export function LearningSheet({
   }
 
   const activeGoal = GOALS.find((choice) => choice.goal === goal);
+  const formTour = useFormTour("add-learning", open && !editing);
+  const tourSteps = useMemo(
+    () =>
+      addLearningTourSteps({
+        goal,
+        missing: canAddToCatalogue ? "catalogue" : canPropose ? "propose" : "ask",
+        memberPicker: !fixedMemberId,
+      }),
+    [goal, canAddToCatalogue, canPropose, fixedMemberId],
+  );
 
   return (
     <>
@@ -206,10 +240,12 @@ export function LearningSheet({
       submitting={form.formState.isSubmitting}
       submitDisabled={Boolean(duplicate)}
       dirty={form.formState.isDirty}
+      headerAction={editing ? undefined : <FormTourButton onClick={formTour.replay} />}
     >
+      {formTour.running && <FormTour tour="add-learning" steps={tourSteps} onClose={formTour.end} />}
       <p className="text-caption text-muted-foreground">* Required</p>
       {!fixedMemberId && (
-        <Field>
+        <Field data-tour="learning-member">
           <FieldLabel htmlFor="learning-member">
             Member
             <RequiredMark />
@@ -221,18 +257,22 @@ export function LearningSheet({
               <EntityCombobox
                 id="learning-member"
                 value={field.value}
-                onChange={field.onChange}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (errors.memberId) form.clearErrors("memberId");
+                }}
                 options={memberOptions}
                 placeholder="Choose a member"
                 emptyText="No members found"
                 disabled={!!editing}
+                aria-invalid={!!errors.memberId}
               />
             )}
           />
           <FieldError errors={[errors.memberId]} />
         </Field>
       )}
-      <Field>
+      <Field data-tour="learning-goal">
         <FieldLabel id="learning-goal-label">{forSelf ? "What are you working toward?" : "What is the member working toward?"}</FieldLabel>
         <Tabs value={goal} onValueChange={(next) => changeGoal(next as Goal)}>
           <TabsList aria-labelledby="learning-goal-label" className="grid w-full grid-cols-2">
@@ -243,10 +283,10 @@ export function LearningSheet({
             ))}
           </TabsList>
         </Tabs>
-        <FieldDescription>{forSelf ? activeGoal?.selfHint : activeGoal?.teamHint}</FieldDescription>
+        <FieldDescription className="text-caption">{forSelf ? activeGoal?.selfHint : activeGoal?.teamHint}</FieldDescription>
       </Field>
       {goal === "exam" && (
-        <Field>
+        <Field data-tour="learning-exam">
           <FieldLabel htmlFor="learning-exam">
             Exam
             <RequiredMark />
@@ -258,11 +298,15 @@ export function LearningSheet({
               <EntityCombobox
                 id="learning-exam"
                 value={String(field.value ?? "")}
-                onChange={field.onChange}
+                onChange={(next) => {
+                  field.onChange(next);
+                  if (errors.targetCertificateId) form.clearErrors("targetCertificateId");
+                }}
                 options={[...examOptions, ...proposedExams]}
                 placeholder="Choose an exam"
                 emptyText="No exams found"
                 emptyAction={canPropose ? { label: "Propose a new exam", onClick: () => setProposeExamOpen(true) } : undefined}
+                aria-invalid={!!errors.targetCertificateId}
               />
             )}
           />
@@ -287,7 +331,7 @@ export function LearningSheet({
           <FieldError errors={[errors.targetCertificateId]} />
         </Field>
       )}
-      <Field>
+      <Field data-tour="learning-course">
         <FieldLabel htmlFor="learning-course">
           Course
           {goal === "course" && <RequiredMark />}
@@ -299,11 +343,15 @@ export function LearningSheet({
             <EntityCombobox
               id="learning-course"
               value={String(field.value ?? "")}
-              onChange={field.onChange}
+              onChange={(next) => {
+                field.onChange(next);
+                if (errors.courseId) form.clearErrors("courseId");
+              }}
               options={courseOptions}
               placeholder={goal === "exam" ? "Self-study (no course)" : "Choose a course"}
               emptyText="No courses found"
               emptyAction={canPropose ? { label: "Propose a new course", onClick: (query) => setProposeName(query ?? "") } : undefined}
+              aria-invalid={!!errors.courseId}
             />
           )}
         />
@@ -346,7 +394,7 @@ export function LearningSheet({
           {forSelf ? "You already track" : "This member already tracks"} {courseItem.courseName} as a course. Edit that item to add the exam, unless you want both certificates.
         </p>
       )}
-      <Field>
+      <Field data-tour="learning-status">
         <FieldLabel htmlFor="learning-status">
           Status
           <RequiredMark />
@@ -366,12 +414,23 @@ export function LearningSheet({
             Progress (%)
             <RequiredMark />
           </FieldLabel>
-          <Input id="learning-progress" type="number" min={0} max={99} className="h-9" aria-required {...form.register("progress")} aria-invalid={!!errors.progress} />
+          <Input
+            id="learning-progress"
+            type="number"
+            min={0}
+            max={99}
+            className="h-9"
+            aria-required
+            // Select the value on focus so typing replaces the default 0 instead of giving "05".
+            onFocus={(e) => e.currentTarget.select()}
+            {...form.register("progress")}
+            aria-invalid={!!errors.progress}
+          />
           <FieldError errors={[errors.progress]} />
         </Field>
       )}
       {status !== "done" && (
-        <Field>
+        <Field data-tour="learning-planned">
           <Controller
             control={form.control}
             name="plannedDate"

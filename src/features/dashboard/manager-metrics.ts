@@ -7,7 +7,7 @@ import { formatDate } from "@/lib/format";
 import { daysLeftLabel, pluralize } from "@/lib/plural";
 
 export const isDone = isApprovedDone;
-// Exam certificates only: a completion never expires, even when its certificate carries a validity.
+// Certificates only: a completion never expires, even when its certificate carries a validity.
 export const isExpiring60 = (r: RecordRow): boolean =>
   isExam(r) && isDone(r) && r.daysToExpiry !== null && r.daysToExpiry >= 0 && r.daysToExpiry <= EXPIRING_WINDOW_DAYS;
 export const isExpired = (r: RecordRow): boolean =>
@@ -22,9 +22,10 @@ function formatTeamNames(teamNames: string[]): string {
 }
 
 /** Formats the subtitle on the manager dashboard: "You look after Team Cloud (2 members)." */
-export function formatManagerSubtitle(teamNames: string[], memberCount: number): string {
+export function formatManagerSubtitle(teamNames: string[], memberCount: number | null): string {
   if (teamNames.length === 0) return "No teams assigned yet.";
   const names = formatTeamNames(teamNames);
+  if (memberCount === null) return `You look after ${names}.`;
   return `You look after ${names} (${pluralize(memberCount, "member")}).`;
 }
 
@@ -41,7 +42,7 @@ export type ManagerKpis = {
   teamReadinessFormatted: string;
 };
 
-/** Exam certificates only: a course completion has no expiry. */
+/** Certificates only: a course completion has no expiry. */
 export function calculateManagerKpis(allRecords: RecordRow[]): ManagerKpis {
   const records = allRecords.filter(isExam).filter(isCounted);
   let doneCount = 0;
@@ -230,7 +231,7 @@ export function getNeedsAttentionItems(records: RecordRow[]): NeedsAttentionItem
     }));
 }
 
-/** Returns members who have no completed exam certificates yet (course certificates do not count). */
+/** Returns members who have no completed certificates yet (course completions do not count). */
 export function getMembersWithoutCerts(
   members: { id: string; fullName: string; teamName: string | null }[],
   records: RecordRow[],

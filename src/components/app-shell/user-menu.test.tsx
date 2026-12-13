@@ -62,6 +62,9 @@ describe("UserMenu Visual Style & Theme Switcher", () => {
     expect(screen.getByText("Theme")).toBeDefined();
     expect(screen.getByText("Visual style")).toBeDefined();
     expect(screen.getByText("Profile")).toBeDefined();
+    const tourItem = screen.getByText("Take a quick tour").closest("a");
+    expect(tourItem?.getAttribute("href")).toBe("/dashboard?tour=1");
+    expect(screen.queryByText("User guide")).toBeNull();
     expect(screen.getByText("Sign out")).toBeDefined();
   });
 
