@@ -130,6 +130,15 @@ async fn lists_match_postgrest_shape() {
         gw.list_member_careers(&admin).await.unwrap().len(),
         count(&pool, "select count(*) from public.v_member_profiles").await
     );
+    let open = count(
+        &pool,
+        "select count(*) from public.learning_items where status <> 'done'",
+    )
+    .await;
+    assert!(
+        open > 0,
+        "fixtures must not close the seed's open learning items"
+    );
     let lk = gw.load_import_lookups(&admin).await.unwrap();
     assert_eq!(
         lk.members.len(),
