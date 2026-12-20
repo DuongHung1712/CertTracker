@@ -749,13 +749,13 @@ pub(crate) struct RawLearningLookup {
 }
 
 #[derive(Deserialize)]
-struct RawClaimAiRow {
+pub(crate) struct RawClaimAiRow {
     usage_id: Option<String>,
     refusal: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct RawNotificationStaff {
+pub(crate) struct RawNotificationStaff {
     user_id: String,
     email: String,
     role: UserRole,
@@ -764,7 +764,7 @@ struct RawNotificationStaff {
 }
 
 #[derive(Deserialize)]
-struct RawSnapshotMember {
+pub(crate) struct RawSnapshotMember {
     id: String,
     code: String,
     full_name: String,
@@ -774,7 +774,7 @@ struct RawSnapshotMember {
 }
 
 #[derive(Deserialize)]
-struct RawSnapshotRecord {
+pub(crate) struct RawSnapshotRecord {
     id: Option<String>,
     member_id: Option<String>,
     status: Option<RecordStatus>,
@@ -788,7 +788,7 @@ struct RawSnapshotRecord {
 }
 
 #[derive(Deserialize)]
-struct RawSnapshotLearning {
+pub(crate) struct RawSnapshotLearning {
     id: Option<String>,
     member_id: Option<String>,
     status: Option<RecordStatus>,
@@ -797,7 +797,7 @@ struct RawSnapshotLearning {
 }
 
 #[derive(Deserialize)]
-struct RawClaimNotification {
+pub(crate) struct RawClaimNotification {
     claimed: bool,
     log_id: Option<String>,
     log_attempts: Option<i32>,
@@ -1529,28 +1529,7 @@ impl DataGateway for HttpSupabaseGateway {
             });
         };
 
-        let Some(row) = rows.into_iter().next() else {
-            return Ok(AiClaimResult::Refused {
-                reason: AiClaimRefusal::Disabled,
-            });
-        };
-
-        if row.refusal.as_deref() == Some("daily_limit") {
-            return Ok(AiClaimResult::Refused {
-                reason: AiClaimRefusal::DailyLimit,
-            });
-        }
-        if row.refusal.is_some() {
-            return Ok(AiClaimResult::Refused {
-                reason: AiClaimRefusal::Disabled,
-            });
-        }
-        match row.usage_id {
-            Some(usage_id) => Ok(AiClaimResult::Claimed { usage_id }),
-            None => Ok(AiClaimResult::Refused {
-                reason: AiClaimRefusal::Disabled,
-            }),
-        }
+        Ok(map_ai_claim(rows))
     }
 
     async fn finish_ai_call(&self, usage_id: &str, finish: AiUsageFinish) -> Result<(), AppError> {
@@ -1633,80 +1612,9 @@ impl DataGateway for HttpSupabaseGateway {
             )
         )?;
 
-        let mut records: Vec<SnapshotRecord> = records_r
-            .into_iter()
-            .filter_map(|r| {
-                Some(SnapshotRecord {
-                    id: r.id?,
-                    member_id: r.member_id?,
-                    status: r.status?,
-                    approval: r.approval,
-                    renewed: r.renewed.unwrap_or(false),
-                    certificate_name: r.certificate_name.unwrap_or_default(),
-                    issued_date: r.issued_date,
-                    expiry_date: r.expiry_date,
-                    days_to_expiry: r.days_to_expiry,
-                    expiry_status: r.expiry_status.unwrap_or_else(|| "N/A".to_string()),
-                })
-            })
-            .collect();
-
-        for l in learning_r {
-            let (Some(id), Some(member_id), Some(status)) = (l.id, l.member_id, l.status) else {
-                continue;
-            };
-            if status == RecordStatus::Done {
-                continue;
-            }
-            let title = l
-                .target_certificate_name
-                .or(l.course_name)
-                .unwrap_or_else(|| DEFAULT_LEARNING_TITLE.to_string());
-            records.push(SnapshotRecord {
-                id,
-                member_id,
-                status,
-                approval: None,
-                renewed: false,
-                certificate_name: title,
-                issued_date: None,
-                expiry_date: None,
-                days_to_expiry: None,
-                expiry_status: "N/A".to_string(),
-            });
-        }
-
-        Ok(Snapshot {
-            members: members_r
-                .into_iter()
-                .map(|m| SnapshotMember {
-                    id: m.id,
-                    code: m.code,
-                    full_name: m.full_name,
-                    email: m.email,
-                    team_id: m.team_id,
-                    is_active: m.is_active,
-                })
-                .collect(),
-            teams: teams_r
-                .into_iter()
-                .map(|t| SnapshotTeam {
-                    id: t.id,
-                    name: t.name,
-                })
-                .collect(),
-            staff: staff_r
-                .into_iter()
-                .map(|s| StaffUser {
-                    user_id: s.user_id,
-                    email: s.email,
-                    role: s.role,
-                    member_id: s.member_id,
-                    team_ids: s.team_ids,
-                })
-                .collect(),
-            records,
-        })
+        Ok(build_snapshot(
+            members_r, teams_r, staff_r, records_r, learning_r,
+        ))
     }
 
     async fn claim_notification(
@@ -1725,31 +1633,7 @@ impl DataGateway for HttpSupabaseGateway {
             )
             .await?;
 
-        let row = rows.into_iter().next().ok_or_else(|| {
-            AppError::internal(
-                "claim_notification_empty",
-                "Notification claim failed.",
-                Some("claim_notification returned no row".to_string()),
-            )
-        })?;
-
-        if row.claimed {
-            let id = row.log_id.ok_or_else(|| {
-                AppError::internal(
-                    "claim_notification_invalid",
-                    "Notification claim failed.",
-                    Some("claimed=true without log_id".to_string()),
-                )
-            })?;
-            Ok(NotificationClaim::Claimed {
-                id,
-                attempt: row.log_attempts.unwrap_or(1),
-            })
-        } else if row.log_status.as_deref() == Some("sent") {
-            Ok(NotificationClaim::AlreadySent)
-        } else {
-            Ok(NotificationClaim::InFlight)
-        }
+        map_notification_claim(rows)
     }
 
     async fn mark_notification_sent(
@@ -1781,6 +1665,145 @@ impl DataGateway for HttpSupabaseGateway {
         });
         self.patch_notification_log(id, attempt, &body, "mark_failed_error")
             .await
+    }
+}
+
+/// First row decides; an empty or malformed answer fails closed as `Disabled`.
+pub(crate) fn map_ai_claim(rows: Vec<RawClaimAiRow>) -> AiClaimResult {
+    let Some(row) = rows.into_iter().next() else {
+        return AiClaimResult::Refused {
+            reason: AiClaimRefusal::Disabled,
+        };
+    };
+
+    if row.refusal.as_deref() == Some("daily_limit") {
+        return AiClaimResult::Refused {
+            reason: AiClaimRefusal::DailyLimit,
+        };
+    }
+    if row.refusal.is_some() {
+        return AiClaimResult::Refused {
+            reason: AiClaimRefusal::Disabled,
+        };
+    }
+    match row.usage_id {
+        Some(usage_id) => AiClaimResult::Claimed { usage_id },
+        None => AiClaimResult::Refused {
+            reason: AiClaimRefusal::Disabled,
+        },
+    }
+}
+
+pub(crate) fn build_snapshot(
+    members_r: Vec<RawSnapshotMember>,
+    teams_r: Vec<RawNamed>,
+    staff_r: Vec<RawNotificationStaff>,
+    records_r: Vec<RawSnapshotRecord>,
+    learning_r: Vec<RawSnapshotLearning>,
+) -> Snapshot {
+    let mut records: Vec<SnapshotRecord> = records_r
+        .into_iter()
+        .filter_map(|r| {
+            Some(SnapshotRecord {
+                id: r.id?,
+                member_id: r.member_id?,
+                status: r.status?,
+                approval: r.approval,
+                renewed: r.renewed.unwrap_or(false),
+                certificate_name: r.certificate_name.unwrap_or_default(),
+                issued_date: r.issued_date,
+                expiry_date: r.expiry_date,
+                days_to_expiry: r.days_to_expiry,
+                expiry_status: r.expiry_status.unwrap_or_else(|| "N/A".to_string()),
+            })
+        })
+        .collect();
+
+    for l in learning_r {
+        let (Some(id), Some(member_id), Some(status)) = (l.id, l.member_id, l.status) else {
+            continue;
+        };
+        if status == RecordStatus::Done {
+            continue;
+        }
+        let title = l
+            .target_certificate_name
+            .or(l.course_name)
+            .unwrap_or_else(|| DEFAULT_LEARNING_TITLE.to_string());
+        records.push(SnapshotRecord {
+            id,
+            member_id,
+            status,
+            approval: None,
+            renewed: false,
+            certificate_name: title,
+            issued_date: None,
+            expiry_date: None,
+            days_to_expiry: None,
+            expiry_status: "N/A".to_string(),
+        });
+    }
+
+    Snapshot {
+        members: members_r
+            .into_iter()
+            .map(|m| SnapshotMember {
+                id: m.id,
+                code: m.code,
+                full_name: m.full_name,
+                email: m.email,
+                team_id: m.team_id,
+                is_active: m.is_active,
+            })
+            .collect(),
+        teams: teams_r
+            .into_iter()
+            .map(|t| SnapshotTeam {
+                id: t.id,
+                name: t.name,
+            })
+            .collect(),
+        staff: staff_r
+            .into_iter()
+            .map(|s| StaffUser {
+                user_id: s.user_id,
+                email: s.email,
+                role: s.role,
+                member_id: s.member_id,
+                team_ids: s.team_ids,
+            })
+            .collect(),
+        records,
+    }
+}
+
+pub(crate) fn map_notification_claim(
+    rows: Vec<RawClaimNotification>,
+) -> Result<NotificationClaim, AppError> {
+    let row = rows.into_iter().next().ok_or_else(|| {
+        AppError::internal(
+            "claim_notification_empty",
+            "Notification claim failed.",
+            Some("claim_notification returned no row".to_string()),
+        )
+    })?;
+
+    if row.claimed {
+        let id = row.log_id.ok_or_else(|| {
+            AppError::internal(
+                "claim_notification_invalid",
+                "Notification claim failed.",
+                Some("claimed=true without log_id".to_string()),
+            )
+        })?;
+        Ok(NotificationClaim::Claimed {
+            id,
+            attempt: row.log_attempts.unwrap_or(1),
+        })
+    } else if row.log_status.as_deref() == Some("sent") {
+        Ok(NotificationClaim::AlreadySent)
+    } else {
+        Ok(NotificationClaim::InFlight)
     }
 }
 

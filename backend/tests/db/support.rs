@@ -101,3 +101,20 @@ pub async fn user_for(gw: &PgGateway, user_id: &str) -> CurrentUser {
 pub async fn admin_pool() -> sqlx::PgPool {
     sqlx::PgPool::connect(&admin_url()).await.unwrap()
 }
+
+/// Serialises tests that write to shared tables against tests that compare gateway counts with
+/// postgres counts. A tokio mutex is not bound to a runtime, so one static serves every test.
+pub async fn db_write_lock() -> tokio::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::OnceLock<tokio::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
+        .lock()
+        .await
+}
+
+/// Unique suffix for test-owned rows (the uuid crate has no v4 feature here).
+pub fn unique() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+}

@@ -23,6 +23,7 @@ async fn authenticate_user_returns_role_and_member() {
 
 #[tokio::test]
 async fn records_role_matrix() {
+    let _lock = db_write_lock().await;
     let pool = admin_pool().await;
     let gw = test_gateway().await;
     let all = count(&pool, "select count(*) from public.training_records").await;
@@ -111,6 +112,7 @@ async fn evidence_ref_respects_rls() {
 
 #[tokio::test]
 async fn lists_match_postgrest_shape() {
+    let _lock = db_write_lock().await;
     let pool = admin_pool().await;
     let gw = test_gateway().await;
     let admin = user_for(&gw, ADMIN_USER).await;
