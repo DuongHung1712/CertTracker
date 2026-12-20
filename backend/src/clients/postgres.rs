@@ -206,7 +206,7 @@ impl DataGateway for PgGateway {
             "select c.id,c.name,c.provider_id,c.refundable,c.cost,c.cost_currency,c.est_hours,c.url,c.refund_conditions,c.prepares_for_id,c.catalogue_status,c.proposed_provider,
                (select jsonb_build_object('name', x.name) from public.providers x where x.id = c.provider_id) as providers,
                (select jsonb_build_object('name', x.name) from public.certificates x where x.id = c.prepares_for_id) as prepares_for,
-               (select jsonb_build_object('name', x.name) from public.certificates x where x.course_id = c.id limit 1) as grants
+               (select jsonb_build_object('name', x.name) from public.certificates x where x.course_id = c.id order by x.name, x.id limit 1) as grants
              from public.courses c",
             "t.name, t.id",
         )

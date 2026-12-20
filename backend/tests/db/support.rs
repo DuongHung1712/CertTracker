@@ -97,6 +97,7 @@ pub async fn user_for(gw: &PgGateway, user_id: &str) -> CurrentUser {
 }
 
 /// Superuser pool (bypasses RLS) for ground-truth counts.
+/// One per test: a pool is tied to its test's runtime, so it cannot be shared across tests.
 pub async fn admin_pool() -> sqlx::PgPool {
     sqlx::PgPool::connect(&admin_url()).await.unwrap()
 }

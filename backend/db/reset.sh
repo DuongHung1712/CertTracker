@@ -21,4 +21,5 @@ psql_pg -d certtracker -c "revoke all on public._sqlx_migrations from anon, auth
 
 if [ "${1:-}" != "--no-seed" ]; then
   psql_pg -d certtracker < "$root/supabase/seed.sql"
+  psql_pg -d certtracker < "$here/fixtures.sql"
 fi
