@@ -34,10 +34,10 @@ pub struct JwtConfig {
 #[derive(Clone)]
 pub struct Config {
     pub be_port: u16,
-    pub supabase_url: String,
-    pub supabase_anon_key: String,
-    pub supabase_service_role_key: Option<String>,
-    /// `None` while the data gateway is not Postgres (DATABASE_URL unset).
+    /// Supabase Storage only (evidence signing); `None` disables signed URLs.
+    pub supabase_url: Option<String>,
+    pub supabase_anon_key: Option<String>,
+    /// `None` only in tests of the parser; `AppState::live` refuses to start without it.
     pub database: Option<DbConfig>,
     /// Required whenever `database` is set (the Postgres gateway verifies tokens locally).
     pub jwt: Option<JwtConfig>,
@@ -64,13 +64,9 @@ impl fmt::Debug for Config {
         f.debug_struct("Config")
             .field("be_port", &self.be_port)
             .field("supabase_url", &self.supabase_url)
-            .field("supabase_anon_key", &"[REDACTED]")
             .field(
-                "supabase_service_role_key",
-                &self
-                    .supabase_service_role_key
-                    .as_ref()
-                    .map(|_| "[REDACTED]"),
+                "supabase_anon_key",
+                &self.supabase_anon_key.as_ref().map(|_| "[REDACTED]"),
             )
             .field("database", &self.database)
             .field("jwt", &self.jwt)
@@ -132,18 +128,17 @@ impl Config {
             None => DEFAULT_BE_PORT,
         };
 
-        let raw_supabase_url = non_empty("NEXT_PUBLIC_SUPABASE_URL")
-            .ok_or(ConfigError::Missing("NEXT_PUBLIC_SUPABASE_URL"))?;
-        let supabase_url =
-            normalize_http_url(&raw_supabase_url).ok_or_else(|| ConfigError::Invalid {
-                name: "NEXT_PUBLIC_SUPABASE_URL",
-                reason: "must be a valid http:// or https:// URL".to_string(),
-            })?;
+        let supabase_url = match non_empty("NEXT_PUBLIC_SUPABASE_URL") {
+            Some(raw) => Some(
+                normalize_http_url(&raw).ok_or_else(|| ConfigError::Invalid {
+                    name: "NEXT_PUBLIC_SUPABASE_URL",
+                    reason: "must be a valid http:// or https:// URL".to_string(),
+                })?,
+            ),
+            None => None,
+        };
+        let supabase_anon_key = non_empty("NEXT_PUBLIC_SUPABASE_ANON_KEY");
 
-        let supabase_anon_key = non_empty("NEXT_PUBLIC_SUPABASE_ANON_KEY")
-            .ok_or(ConfigError::Missing("NEXT_PUBLIC_SUPABASE_ANON_KEY"))?;
-
-        let supabase_service_role_key = non_empty("SUPABASE_SERVICE_ROLE_KEY");
         let database = match non_empty("DATABASE_URL") {
             Some(url) => Some(DbConfig {
                 url,
@@ -266,7 +261,6 @@ impl Config {
             be_port,
             supabase_url,
             supabase_anon_key,
-            supabase_service_role_key,
             database,
             jwt,
             cron_secret,
@@ -412,10 +406,6 @@ mod tests {
                 "super-secret-anon-key".to_string(),
             ),
             (
-                "SUPABASE_SERVICE_ROLE_KEY".to_string(),
-                "super-secret-service-role-key".to_string(),
-            ),
-            (
                 "CRON_SECRET".to_string(),
                 "super-secret-cron-token-123456".to_string(),
             ),
@@ -435,12 +425,14 @@ mod tests {
         let cfg = Config::from_map(&base_env()).unwrap();
         let rendered = format!("{cfg:?}");
         assert!(!rendered.contains("super-secret-anon-key"));
-        assert!(!rendered.contains("super-secret-service-role-key"));
         assert!(!rendered.contains("super-secret-cron-token-123456"));
         assert!(!rendered.contains("sk-deepseek-secret-xyz"));
         assert!(!rendered.contains("re_resend_secret_abc"));
         assert!(rendered.contains("[REDACTED]"));
-        assert_eq!(cfg.supabase_url, "https://example.supabase.co");
+        assert_eq!(
+            cfg.supabase_url.as_deref(),
+            Some("https://example.supabase.co")
+        );
         assert_eq!(cfg.be_port, 3001);
     }
 

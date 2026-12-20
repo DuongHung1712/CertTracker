@@ -5,13 +5,17 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use chrono::{DateTime, Utc};
 
+use crate::auth::jwt::JwksVerifier;
 use crate::clients::ai::{AiGatewayFactory, LiveAiGatewayFactory};
+use crate::clients::data::DataGateway;
 use crate::clients::email::{EmailSenderFactory, LiveEmailSenderFactory};
+use crate::clients::postgres::PgGateway;
 use crate::clients::storage::{StorageGateway, SupabaseStorage};
-use crate::clients::supabase::{DataGateway, HttpSupabaseGateway};
 use crate::config::Config;
+use crate::db::Db;
 use crate::domain::ai::{AiErrorCode, EvidenceMime, ImagePage};
 use crate::domain::dates::today_vn;
+use crate::error::AppError;
 
 pub trait Clock: Send + Sync {
     fn now_utc(&self) -> DateTime<Utc>;
@@ -76,10 +80,25 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn live(config: Config) -> Result<Self, reqwest::Error> {
-        let http = reqwest::Client::builder().build()?;
+    /// Refuses to start without `DATABASE_URL` and `JWT_JWKS_URL`: there is no other data path.
+    pub async fn live(config: Config) -> Result<Self, AppError> {
+        let http = reqwest::Client::builder().build().map_err(|_| {
+            AppError::internal("http_client_failed", "Could not start the server.", None)
+        })?;
         let config = Arc::new(config);
-        let data: Arc<dyn DataGateway> = Arc::new(HttpSupabaseGateway::new(http.clone(), &config));
+        let (Some(db_cfg), Some(jwt_cfg)) = (&config.database, &config.jwt) else {
+            return Err(AppError::internal(
+                "database_not_configured",
+                "DATABASE_URL and JWT_JWKS_URL are required.",
+                None,
+            ));
+        };
+        let db = Db::connect(db_cfg).await?;
+        let verifier = JwksVerifier::new(jwt_cfg, http.clone());
+        if !verifier.warm().await {
+            tracing::warn!("jwks_warm_failed");
+        }
+        let data: Arc<dyn DataGateway> = Arc::new(PgGateway::new(db, verifier));
         let storage: Arc<dyn StorageGateway> =
             Arc::new(SupabaseStorage::new(http.clone(), &config));
         let ai_gateway_factory: Arc<dyn AiGatewayFactory> =

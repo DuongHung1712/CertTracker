@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use url::form_urlencoded;
 
-use crate::clients::supabase::DataGateway;
+use crate::clients::data::DataGateway;
 use crate::domain::dates::{iso_week_key, previous_month_key};
 use crate::domain::notifications::{
     deliver_notifications, plan_expiry_alerts, plan_monthly_reports, render_expiry_email,

@@ -25,7 +25,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = Config::from_env()?;
     let port = config.be_port;
-    let state = AppState::live(config)?;
+    let state = AppState::live(config)
+        .await
+        .map_err(|e| format!("startup failed: {}", e.code()))?;
     let router = build_router(state);
 
     let addr = SocketAddr::from(([127, 0, 0, 1], port));

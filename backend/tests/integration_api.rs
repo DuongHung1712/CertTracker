@@ -21,14 +21,14 @@ use certtracker_backend::clients::ai::{
     AiConfigError, AiGateway, AiGatewayFactory, DeepSeekAiGateway, FakeAiGateway,
     LiveAiGatewayFactory,
 };
+use certtracker_backend::clients::data::{
+    AiClaimRefusal, AiClaimResult, AiUsageFinish, DataGateway, EvidenceRef, NewImportBatch,
+    NewImportRow,
+};
 use certtracker_backend::clients::email::{
     ConsoleEmailSender, EmailConfigError, EmailSender, EmailSenderFactory, LiveEmailSenderFactory,
 };
 use certtracker_backend::clients::storage::{build_storage_sign_url, StorageGateway};
-use certtracker_backend::clients::supabase::{
-    AiClaimRefusal, AiClaimResult, AiUsageFinish, DataGateway, EvidenceRef, NewImportBatch,
-    NewImportRow,
-};
 use certtracker_backend::config::Config;
 use certtracker_backend::domain::ai::{AiErrorCode, ExtractResponse, ExtractResult};
 use certtracker_backend::domain::import::ImportLookups;

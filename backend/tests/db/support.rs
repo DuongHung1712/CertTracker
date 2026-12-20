@@ -1,6 +1,6 @@
 use certtracker_backend::auth::jwt::JwksVerifier;
+use certtracker_backend::clients::data::DataGateway;
 use certtracker_backend::clients::postgres::PgGateway;
-use certtracker_backend::clients::supabase::DataGateway;
 use certtracker_backend::config::JwtConfig;
 use certtracker_backend::db::{Db, DbConfig};
 use certtracker_backend::domain::models::CurrentUser;

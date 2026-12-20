@@ -4,7 +4,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
-use crate::clients::supabase::{NewImportBatch, NewImportRow};
+use crate::clients::data::{NewImportBatch, NewImportRow};
 use crate::domain::import::{
     build_import_plan, cap_messages, cap_raw, is_excel_file, read_import_table, sanitize_json,
     truncate_text, IMPORT_CHUNK_SIZE, MAX_IMPORT_BYTES,

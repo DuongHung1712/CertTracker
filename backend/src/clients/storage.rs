@@ -1,12 +1,11 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use reqwest::header::{HeaderValue, CONTENT_TYPE};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use serde::Deserialize;
 use serde_json::json;
 use url::Url;
 
-use crate::clients::supabase::{net_err, rest_headers};
 use crate::config::Config;
 use crate::domain::models::CurrentUser;
 use crate::error::AppError;
@@ -26,15 +25,18 @@ pub trait StorageGateway: Send + Sync {
 
 pub struct SupabaseStorage {
     http: reqwest::Client,
-    supabase_url: String,
-    anon_key: String,
+    supabase_url: Option<String>,
+    anon_key: Option<String>,
 }
 
 impl SupabaseStorage {
     pub fn new(http: reqwest::Client, config: &Config) -> Self {
         Self {
             http,
-            supabase_url: config.supabase_url.trim_end_matches('/').to_string(),
+            supabase_url: config
+                .supabase_url
+                .as_ref()
+                .map(|u| u.trim_end_matches('/').to_string()),
             anon_key: config.supabase_anon_key.clone(),
         }
     }
@@ -93,8 +95,15 @@ impl StorageGateway for SupabaseStorage {
         path: &str,
         expires_in_secs: u32,
     ) -> Result<String, AppError> {
-        let url = build_storage_sign_url(&self.supabase_url, bucket, path)?;
-        let mut headers = rest_headers(&self.anon_key, &user.access_token)?;
+        let (Some(base), Some(anon_key)) = (&self.supabase_url, &self.anon_key) else {
+            return Err(AppError::internal(
+                "storage_not_configured",
+                "Could not sign evidence URL.",
+                None,
+            ));
+        };
+        let url = build_storage_sign_url(base, bucket, path)?;
+        let mut headers = rest_headers(anon_key, &user.access_token)?;
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
 
         let resp = self
@@ -149,11 +158,44 @@ impl StorageGateway for SupabaseStorage {
         if raw_url.starts_with("http://") || raw_url.starts_with("https://") {
             Ok(raw_url)
         } else if raw_url.starts_with("/storage/v1") {
-            Ok(format!("{}{raw_url}", self.supabase_url))
+            Ok(format!("{}{raw_url}", base))
         } else {
             let sep = if raw_url.starts_with('/') { "" } else { "/" };
-            Ok(format!("{}/storage/v1{sep}{raw_url}", self.supabase_url))
+            Ok(format!("{}/storage/v1{sep}{raw_url}", base))
         }
+    }
+}
+
+fn rest_headers(api_key: &str, bearer: &str) -> Result<HeaderMap, AppError> {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "apikey",
+        HeaderValue::from_str(api_key).map_err(|e| {
+            AppError::internal("invalid_header", "Internal error.", Some(e.to_string()))
+        })?,
+    );
+    headers.insert(
+        AUTHORIZATION,
+        HeaderValue::from_str(&format!("Bearer {bearer}")).map_err(|e| {
+            AppError::internal("invalid_header", "Internal error.", Some(e.to_string()))
+        })?,
+    );
+    Ok(headers)
+}
+
+/// Error text that is safe to log: transport failures keep their kind only (reqwest messages embed the URL,
+/// decode errors can embed field values).
+fn net_err(e: &reqwest::Error) -> &'static str {
+    if e.is_timeout() {
+        "timeout"
+    } else if e.is_connect() {
+        "connect"
+    } else if e.is_decode() {
+        "decode"
+    } else if e.is_body() {
+        "body"
+    } else {
+        "request"
     }
 }
 

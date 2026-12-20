@@ -1,6 +1,6 @@
 # CertTracker Rust Backend (`backend/`)
 
-Standalone, isolated Rust HTTP backend service mirroring CertTracker's Next.js API route surface (`src/app/api/*`) plus `/api/health` and `/api/skills/{id}/evidence`.
+Standalone, isolated Rust HTTP backend service mirroring CertTracker's Next.js API route surface (`src/app/api/*`) plus `/api/health` and `/api/skills/{id}/evidence`. Not deployed until phase 5 (decision #83).
 
 ## Architecture & Isolation
 
@@ -8,7 +8,7 @@ Standalone, isolated Rust HTTP backend service mirroring CertTracker's Next.js A
 - **Hexagonal layering**:
   - `src/routes/`, `src/middleware/`, `src/error.rs`: Axum 0.8 HTTP transport, typed auth extractors (`AuthUser`, `AdminUser`, `CronGuard`), CORS/tracing/body limits, and uniform `{ "ok": false, "error": { "code", "message" } }` error responses with `Cache-Control: private, no-store`.
   - `src/domain/`: Pure, deterministic Rust ports of CertTracker's business rules (`dates`, `models`, `export`, `import`, `ai`, `notifications`).
-  - `src/clients/`: Trait-backed external gateways (`SupabaseGateway`, `AiGateway`, `EmailSender`) implemented with pure-Rust `reqwest` (`rustls-tls`) so Windows builds require zero native OpenSSL/C toolchains.
+  - `src/clients/`: Trait-backed external gateways (`PgGateway` over self-hosted PostgreSQL, `StorageGateway`, `AiGateway`, `EmailSender`) implemented with pure-Rust `reqwest` (`rustls-tls`) so Windows builds require zero native OpenSSL/C toolchains.
 - **Safety invariants**: `#![forbid(unsafe_code)]`, secret redaction in `Config`'s `Debug` output, constant-time SHA-256 comparison for `CRON_SECRET`, and fail-closed pagination (`max_rows = 20_000`).
 
 ## Prerequisites
@@ -23,9 +23,14 @@ The service loads `.env.local`, `.env`, `../.env.local`, and `../.env` on startu
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `BE_PORT` | No | `3001` | Local port to bind on `127.0.0.1` |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | — | Supabase project URL (`http://` or `https://`) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | — | Supabase anon key for caller-JWT RLS queries |
-| `SUPABASE_SERVICE_ROLE_KEY` | Runtime (AI/Cron) | — | Service-role key for AI usage RPCs and cron jobs |
+| `DATABASE_URL` | **Yes** | — | PostgreSQL URL of the API login role (`certtracker_api`: `NOBYPASSRLS`, `NOINHERIT`); the service refuses to start without it, or with a superuser/BYPASSRLS role |
+| `DB_POOL_SIZE` | No | `10` | Connection pool size (> 0) |
+| `DB_STATEMENT_TIMEOUT_MS` | No | `10000` | Per-transaction `statement_timeout` (> 0) |
+| `JWT_JWKS_URL` | **Yes** | — | JWKS endpoint used to verify session JWTs locally (`https://` in production) |
+| `JWT_AUDIENCE` | No | `authenticated` | Expected `aud` claim |
+| `JWT_ISSUER` | No | — | Expected `iss` claim; not checked when unset |
+| `NEXT_PUBLIC_SUPABASE_URL` | No | — | Supabase Storage URL, used only to sign evidence links |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | No | — | Supabase anon key, used only with Storage |
 | `CRON_SECRET` | Runtime (Cron) | — | Bearer secret (>= 16 chars) for cron endpoints |
 | `APP_URL` | No | — | Base URL for links in emails and default CORS. Same rules as the TS app: `https` only (`http` for `localhost`/`127.0.0.1`); credentials, query and fragment are dropped, otherwise ignored |
 | `APP_ENV` | **Yes** | — | `development` or `production`; the service refuses to start without it (fail closed). `production` disallows `fake`/`console` transports and localhost CORS defaults. `NODE_ENV=production` together with `APP_ENV=development` is rejected. For local `cargo run` put `APP_ENV=development` in `.env.local` |
@@ -43,6 +48,15 @@ The service loads `.env.local`, `.env`, `../.env.local`, and `../.env` on startu
 | `RUST_LOG` | No | `certtracker_backend=info,tower_http=info` | Tracing filter |
 
 ## Running Locally
+
+Start the self-hosted database first (Git Bash), then point the service at it:
+
+```bash
+docker compose -f backend/db/compose.yml up -d --build --wait
+backend/db/reset.sh        # bootstrap + migrations + seed (see backend/db/README.md)
+```
+
+`DATABASE_URL` and `JWT_JWKS_URL` must be set (for example in `.env.local`).
 
 ### Windows (PowerShell)
 
@@ -66,7 +80,14 @@ cargo clippy --manifest-path backend/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path backend/Cargo.toml
 ```
 
-All unit and Axum integration tests run hermetically via `build_router(state)` with zero external network calls.
+`cargo test` needs no database and makes no network calls. The database target runs the gateway and route tests against the self-hosted image:
+
+```bash
+backend/db/reset.sh
+export TEST_DATABASE_URL=postgres://certtracker_api:certtracker_api@127.0.0.1:54329/certtracker
+export TEST_DATABASE_ADMIN_URL=postgres://postgres:postgres@127.0.0.1:54329/certtracker
+cargo test --manifest-path backend/Cargo.toml --features db-tests --test db
+```
 
 ## Endpoint Examples (`curl`)
 
@@ -151,7 +172,7 @@ curl -s -H "Authorization: Bearer <CRON_SECRET>" \
 | `/api/health` | `{ "ok": false, "error": { code, message } }` |
 
 A handler panic becomes a 500 in the same shape; the panic payload is never logged (only its source location).
-PostgREST failures are logged as HTTP status + error `code` only, never message/details.
+Database failures are logged as an error code and SQLSTATE only, never message/details.
 
 ## Known gaps
 

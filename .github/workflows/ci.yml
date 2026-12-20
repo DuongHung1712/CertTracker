@@ -97,5 +97,16 @@ jobs:
       - run: docker compose -f backend/db/compose.yml up -d --build --wait
       - run: backend/db/reset.sh
       - run: backend/db/test.sh
+      - uses: actions/cache@v4
+        with:
+          path: backend/target
+          key: backend-target-${{ runner.os }}-${{ hashFiles('backend/Cargo.lock') }}
+          restore-keys: backend-target-${{ runner.os }}-
+      - name: Backend tests against the self-hosted database
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://certtracker_api:certtracker_api@127.0.0.1:54329/certtracker
+          TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:54329/certtracker
+        run: cargo test --features db-tests --test db
       - if: failure()
         run: docker compose -f backend/db/compose.yml logs db

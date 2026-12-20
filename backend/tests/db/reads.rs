@@ -1,4 +1,4 @@
-use certtracker_backend::clients::supabase::DataGateway;
+use certtracker_backend::clients::data::DataGateway;
 use certtracker_backend::domain::models::UserRole;
 
 use crate::support::*;

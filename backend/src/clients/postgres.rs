@@ -8,13 +8,15 @@ use sqlx::{Postgres, QueryBuilder, Transaction};
 use uuid::Uuid;
 
 use crate::auth::jwt::JwksVerifier;
-use crate::clients::supabase::{
+use crate::clients::data::{
+    AiClaimRefusal, AiClaimResult, AiUsageFinish, DataGateway, EvidenceRef, NewImportBatch,
+    NewImportRow,
+};
+use crate::clients::rows::{
     build_snapshot, map_ai_claim, map_careers, map_certificates, map_courses, map_import_lookups,
-    map_learning, map_notification_claim, map_records, AiClaimRefusal, AiClaimResult,
-    AiUsageFinish, DataGateway, EvidenceRef, NewImportBatch, NewImportRow, RawCertificate,
-    RawClaimAiRow, RawClaimNotification, RawCourse, RawLearningView, RawMemberProfileView,
-    RawNamed, RawNotificationStaff, RawRecordView, RawSnapshotLearning, RawSnapshotMember,
-    RawSnapshotRecord,
+    map_learning, map_notification_claim, map_records, RawCertificate, RawClaimAiRow,
+    RawClaimNotification, RawCourse, RawLearningView, RawMemberProfileView, RawNamed,
+    RawNotificationStaff, RawRecordView, RawSnapshotLearning, RawSnapshotMember, RawSnapshotRecord,
 };
 use crate::db::{db_err, Db, DbRole};
 use crate::domain::import::ImportLookups;

@@ -74,6 +74,12 @@ impl JwksVerifier {
         }
     }
 
+    /// Fetches the key set once at startup; `false` if no usable keys arrived (the lazy refresh still recovers).
+    pub async fn warm(&self) -> bool {
+        self.key_for("").await;
+        !self.keys.read().await.is_empty()
+    }
+
     /// `None` for every invalid token; no detail about why leaves this function.
     pub async fn verify(&self, token: &str) -> Option<VerifiedClaims> {
         let header = jsonwebtoken::decode_header(token).ok()?;

@@ -4,7 +4,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
-use crate::clients::supabase::{AiClaimRefusal, AiClaimResult, AiUsageFinish};
+use crate::clients::data::{AiClaimRefusal, AiClaimResult, AiUsageFinish};
 use crate::domain::ai::{
     apply_suggestion, estimate_cost_micro_usd, sniff_evidence_type, AiErrorCode, CatalogueEntry,
     CertificateSuggestion, EvidenceMime, ExtractRequest, ExtractResponse, Rates, TokenUsage,
