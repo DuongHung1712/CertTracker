@@ -103,7 +103,7 @@ It creates:
   - `auth.uid()`, `auth.role()`, `auth.jwt()` with the same bodies as Supabase (read `request.jwt.claims`, falling back to `request.jwt.claim.sub` / `.role`).
 - **Schema `storage`**: `storage.buckets` (`id`, `name`, `public`, `file_size_limit`, `allowed_mime_types`, `created_at`) and `storage.objects` (`id`, `bucket_id`, `name`, `owner`, `created_at`, `metadata`) with RLS enabled, so `20260930000001` runs unchanged. In phase 4 these stubs stop being used; `public.can_access_evidence(name)` stays and Rust calls it.
 - **Grants** matching Supabase defaults that the migrations rely on (usage on `public`, `auth`, `extensions` for `anon`/`authenticated`/`service_role`; default privileges as in Supabase's `public` schema). The builder derives the minimal set by running all migrations and pgTAP and fixing what fails — never by granting `ALL` to `anon`.
-- **Publication** `supabase_realtime` is not created; the migrations already skip it when absent.
+- **Publication** `supabase_realtime` is created empty and owned by `certtracker_owner` because pgTAP `05_records_week3` asserts it; phase 5 removes it together with Realtime.
 
 ### Running migrations
 

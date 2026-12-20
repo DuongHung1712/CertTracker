@@ -17,6 +17,8 @@ psql_pg -d certtracker -c "alter schema public owner to certtracker_owner"
 sqlx migrate run --source "$root/supabase/migrations" \
   --database-url "postgres://certtracker_owner:$owner_pw@127.0.0.1:54329/certtracker"
 
+psql_pg -d certtracker -c "revoke all on public._sqlx_migrations from anon, authenticated, service_role"
+
 if [ "${1:-}" != "--no-seed" ]; then
   psql_pg -d certtracker < "$root/supabase/seed.sql"
 fi
