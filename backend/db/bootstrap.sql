@@ -12,10 +12,12 @@ end $$;
 
 select format('create role certtracker_owner login password %L', :'owner_password')
 where not exists (select from pg_roles where rolname = 'certtracker_owner') \gexec
-select format('create role certtracker_api login nobypassrls password %L', :'api_password')
+select format('create role certtracker_api login noinherit nobypassrls password %L', :'api_password')
 where not exists (select from pg_roles where rolname = 'certtracker_api') \gexec
 
-grant anon, authenticated, service_role to certtracker_api;
+alter role certtracker_api noinherit;
+-- PG16+ stores inherit per grant, so make it explicit (also corrects existing clusters).
+grant anon, authenticated, service_role to certtracker_api with inherit false, set true;
 
 create schema if not exists extensions authorization certtracker_owner;
 create extension if not exists citext schema extensions;
