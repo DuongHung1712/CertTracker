@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use url::form_urlencoded;
 
-use crate::clients::supabase::SupabaseGateway;
+use crate::clients::supabase::DataGateway;
 use crate::domain::dates::{iso_week_key, previous_month_key};
 use crate::domain::notifications::{
     deliver_notifications, plan_expiry_alerts, plan_monthly_reports, render_expiry_email,
@@ -21,7 +21,7 @@ use crate::routes::with_private_no_store;
 use crate::state::AppState;
 
 struct SupabaseLedgerAdapter {
-    supabase: Arc<dyn SupabaseGateway>,
+    data: Arc<dyn DataGateway>,
 }
 
 #[async_trait]
@@ -32,7 +32,7 @@ impl NotificationLedgerPort for SupabaseLedgerAdapter {
         period: &str,
         email: &str,
     ) -> Result<NotificationClaim, String> {
-        self.supabase
+        self.data
             .claim_notification(kind.as_str(), period, email)
             .await
             .map_err(|e| e.to_string())
@@ -44,14 +44,14 @@ impl NotificationLedgerPort for SupabaseLedgerAdapter {
         attempt: i32,
         provider_id: Option<&str>,
     ) -> Result<bool, String> {
-        self.supabase
+        self.data
             .mark_notification_sent(id, attempt, provider_id)
             .await
             .map_err(|e| e.to_string())
     }
 
     async fn mark_failed(&self, id: &str, attempt: i32, error: &str) -> Result<bool, String> {
-        self.supabase
+        self.data
             .mark_notification_failed(id, attempt, error)
             .await
             .map_err(|e| e.to_string())
@@ -185,12 +185,12 @@ async fn run_cron_job(
             )
         })?;
 
-    let snapshot = state.supabase.load_notification_snapshot().await?;
+    let snapshot = state.data.load_notification_snapshot().await?;
     let today = state.clock.today_vn();
     let planned = plan_and_render_job(kind, &snapshot, &today, state.config.app_url.as_deref())?;
 
     let ledger = SupabaseLedgerAdapter {
-        supabase: Arc::clone(&state.supabase),
+        data: Arc::clone(&state.data),
     };
     let clock = Arc::clone(&state.clock);
     let delivery = deliver_notifications(

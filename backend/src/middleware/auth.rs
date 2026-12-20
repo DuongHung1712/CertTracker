@@ -68,7 +68,7 @@ impl FromRequestParts<AppState> for AuthUser {
             )
         })?;
 
-        match state.supabase.authenticate_user(token).await? {
+        match state.data.authenticate_user(token).await? {
             Some(user) => Ok(AuthUser(user)),
             None => Err(AppError::unauthorized(
                 "unauthorized",

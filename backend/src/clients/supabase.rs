@@ -3,11 +3,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::Utc;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use url::Url;
 
 use crate::config::Config;
 use crate::domain::import::{
@@ -79,45 +78,49 @@ pub struct AiUsageFinish {
 }
 
 #[async_trait]
-pub trait SupabaseGateway: Send + Sync {
+pub trait DataGateway: Send + Sync {
     async fn authenticate_user(&self, jwt: &str) -> Result<Option<CurrentUser>, AppError>;
-    async fn list_records(&self, jwt: &str) -> Result<Vec<RecordRow>, AppError>;
+    async fn list_records(&self, user: &CurrentUser) -> Result<Vec<RecordRow>, AppError>;
     async fn list_member_careers(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
     ) -> Result<HashMap<String, MemberCareer>, AppError>;
-    async fn list_learning_items(&self, jwt: &str) -> Result<Vec<LearningRow>, AppError>;
-    async fn list_certificates(&self, jwt: &str) -> Result<Vec<CertificateRow>, AppError>;
-    async fn list_courses(&self, jwt: &str) -> Result<Vec<CourseRow>, AppError>;
-    async fn load_import_lookups(&self, jwt: &str) -> Result<ImportLookups, AppError>;
+    async fn list_learning_items(&self, user: &CurrentUser) -> Result<Vec<LearningRow>, AppError>;
+    async fn list_certificates(&self, user: &CurrentUser) -> Result<Vec<CertificateRow>, AppError>;
+    async fn list_courses(&self, user: &CurrentUser) -> Result<Vec<CourseRow>, AppError>;
+    async fn load_import_lookups(&self, user: &CurrentUser) -> Result<ImportLookups, AppError>;
     async fn create_import_batch(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
         payload: NewImportBatch,
     ) -> Result<String, AppError>;
-    async fn insert_import_rows(&self, jwt: &str, rows: &[NewImportRow]) -> Result<(), AppError>;
-    async fn cleanup_import_batch(&self, jwt: &str, batch_id: &str) -> Result<(), AppError>;
-    async fn get_member_code(&self, jwt: &str, member_id: &str)
-        -> Result<Option<String>, AppError>;
+    async fn insert_import_rows(
+        &self,
+        user: &CurrentUser,
+        rows: &[NewImportRow],
+    ) -> Result<(), AppError>;
+    async fn cleanup_import_batch(
+        &self,
+        user: &CurrentUser,
+        batch_id: &str,
+    ) -> Result<(), AppError>;
+    async fn get_member_code(
+        &self,
+        user: &CurrentUser,
+        member_id: &str,
+    ) -> Result<Option<String>, AppError>;
     /// `training_records` row (member_id, evidence_path) as the user's RLS lets them see it.
     async fn get_record_evidence_path(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
         record_id: &str,
     ) -> Result<Option<EvidenceRef>, AppError>;
     /// `member_skills` row (member_id, evidence_path) as the user's RLS lets them see it.
     async fn get_skill_evidence(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
         member_skill_id: &str,
     ) -> Result<Option<EvidenceRef>, AppError>;
-    async fn create_signed_storage_url(
-        &self,
-        jwt: &str,
-        bucket: &str,
-        path: &str,
-        expires_in_sec: u64,
-    ) -> Result<String, AppError>;
 
     // Service-role operations
     async fn claim_ai_call(
@@ -199,20 +202,7 @@ impl HttpSupabaseGateway {
     }
 
     fn rest_headers(&self, api_key: &str, bearer: &str) -> Result<HeaderMap, AppError> {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "apikey",
-            HeaderValue::from_str(api_key).map_err(|e| {
-                AppError::internal("invalid_header", "Internal error.", Some(e.to_string()))
-            })?,
-        );
-        headers.insert(
-            AUTHORIZATION,
-            HeaderValue::from_str(&format!("Bearer {bearer}")).map_err(|e| {
-                AppError::internal("invalid_header", "Internal error.", Some(e.to_string()))
-            })?,
-        );
-        Ok(headers)
+        rest_headers(api_key, bearer)
     }
 
     async fn get_rows<T>(
@@ -525,9 +515,26 @@ impl HttpSupabaseGateway {
     }
 }
 
+pub(crate) fn rest_headers(api_key: &str, bearer: &str) -> Result<HeaderMap, AppError> {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "apikey",
+        HeaderValue::from_str(api_key).map_err(|e| {
+            AppError::internal("invalid_header", "Internal error.", Some(e.to_string()))
+        })?,
+    );
+    headers.insert(
+        AUTHORIZATION,
+        HeaderValue::from_str(&format!("Bearer {bearer}")).map_err(|e| {
+            AppError::internal("invalid_header", "Internal error.", Some(e.to_string()))
+        })?,
+    );
+    Ok(headers)
+}
+
 /// Error text that is safe to log: transport failures keep their kind only (reqwest messages embed the URL,
 /// decode errors can embed field values).
-fn net_err(e: &reqwest::Error) -> &'static str {
+pub(crate) fn net_err(e: &reqwest::Error) -> &'static str {
     if e.is_timeout() {
         "timeout"
     } else if e.is_connect() {
@@ -550,50 +557,6 @@ fn postgrest_failure(status: StatusCode, body: &str) -> String {
         .filter(|c| c.len() <= 10 && c.chars().all(|ch| ch.is_ascii_alphanumeric()))
         .unwrap_or_else(|| "-".to_string());
     format!("HTTP {status} code={code}")
-}
-
-/// Builds a properly percent-encoded Supabase Storage sign URL.
-/// Rejects empty, `.` and `..` segments instead of letting the url crate normalise them.
-pub fn build_storage_sign_url(
-    supabase_url: &str,
-    bucket: &str,
-    path: &str,
-) -> Result<String, AppError> {
-    if path
-        .split('/')
-        .any(|s| s.is_empty() || s == "." || s == ".." || s.contains('\\'))
-    {
-        return Err(AppError::not_found(
-            "evidence_not_found",
-            "Evidence not found.",
-        ));
-    }
-    let mut url = Url::parse(supabase_url).map_err(|e| {
-        AppError::internal(
-            "storage_sign_failed",
-            "Could not sign evidence URL.",
-            Some(format!("invalid supabase_url: {e}")),
-        )
-    })?;
-    {
-        let mut segments = url.path_segments_mut().map_err(|_| {
-            AppError::internal(
-                "storage_sign_failed",
-                "Could not sign evidence URL.",
-                Some("supabase_url cannot be a base URL".to_string()),
-            )
-        })?;
-        segments.pop_if_empty();
-        segments.push("storage");
-        segments.push("v1");
-        segments.push("object");
-        segments.push("sign");
-        segments.push(bucket);
-        for segment in path.split('/') {
-            segments.push(segment);
-        }
-    }
-    Ok(url.into())
 }
 
 #[derive(Deserialize)]
@@ -842,7 +805,7 @@ struct RawClaimNotification {
 }
 
 #[async_trait]
-impl SupabaseGateway for HttpSupabaseGateway {
+impl DataGateway for HttpSupabaseGateway {
     async fn authenticate_user(&self, jwt: &str) -> Result<Option<CurrentUser>, AppError> {
         let auth_url = format!("{}/auth/v1/user", self.supabase_url);
         let headers = self.rest_headers(&self.anon_key, jwt)?;
@@ -899,21 +862,25 @@ impl SupabaseGateway for HttpSupabaseGateway {
 
         let profile = profiles.into_iter().next();
 
+        let email = auth_user.email.unwrap_or_default();
+        // shortcut: minimal DB claims built from /auth/v1/user; Task 9 replaces this with VerifiedClaims.raw.
+        let claims = json!({"sub": auth_user.id, "role": "authenticated", "email": email});
         Ok(Some(CurrentUser {
             id: auth_user.id,
-            email: auth_user.email.unwrap_or_default(),
+            email,
             role: profile.as_ref().map(|p| p.role).unwrap_or(UserRole::Member),
             member_id: profile.and_then(|p| p.member_id),
             access_token: jwt.to_string(),
+            claims,
         }))
     }
 
-    async fn list_records(&self, jwt: &str) -> Result<Vec<RecordRow>, AppError> {
+    async fn list_records(&self, user: &CurrentUser) -> Result<Vec<RecordRow>, AppError> {
         const SELECT: &str = "id,member_id,member_code,member_name,member_email,team_id,team_name,certificate_id,certificate_name,certificate_kind,course_id,course_name,cert_type_name,provider_name,validity_months,cost,cost_currency,est_hours,status,progress,planned_exam_date,issued_date,certificate_url,evidence_path,via_company,refund_status,notes,expiry_date,days_to_expiry,expiry_status,approval,approval_note,certificate_catalogue_status,renewed";
         let rows: Vec<RawRecordView> = self
             .fetch_all_rows(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "v_training_records",
                 &[
                     ("select", SELECT),
@@ -978,12 +945,12 @@ impl SupabaseGateway for HttpSupabaseGateway {
 
     async fn list_member_careers(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
     ) -> Result<HashMap<String, MemberCareer>, AppError> {
         let rows: Vec<RawMemberProfileView> = self
             .fetch_all_rows(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "v_member_profiles",
                 &[
                     (
@@ -1012,12 +979,12 @@ impl SupabaseGateway for HttpSupabaseGateway {
         Ok(map)
     }
 
-    async fn list_learning_items(&self, jwt: &str) -> Result<Vec<LearningRow>, AppError> {
+    async fn list_learning_items(&self, user: &CurrentUser) -> Result<Vec<LearningRow>, AppError> {
         const SELECT: &str = "id,member_id,member_code,member_name,member_email,team_id,team_name,course_id,course_name,provider_name,course_catalogue_status,target_certificate_id,target_certificate_name,status,progress,planned_date,finished_date,notes,is_self_study";
         let rows: Vec<RawLearningView> = self
             .fetch_all_rows(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "v_learning_items",
                 &[("select", SELECT), ("order", "created_at.desc,id.asc")],
             )
@@ -1055,12 +1022,12 @@ impl SupabaseGateway for HttpSupabaseGateway {
         Ok(out)
     }
 
-    async fn list_certificates(&self, jwt: &str) -> Result<Vec<CertificateRow>, AppError> {
+    async fn list_certificates(&self, user: &CurrentUser) -> Result<Vec<CertificateRow>, AppError> {
         const SELECT: &str = "id,name,kind,cert_type_id,provider_id,proposed_provider,proposal_reason,catalogue_status,level,validity_months,url,course_id,cert_types(name),providers(name),granting:courses!certificates_course_id_fkey(name)";
         let rows: Vec<RawCertificate> = self
             .fetch_all_rows(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "certificates",
                 &[("select", SELECT), ("order", "name.asc,id.asc")],
             )
@@ -1095,12 +1062,12 @@ impl SupabaseGateway for HttpSupabaseGateway {
             .collect())
     }
 
-    async fn list_courses(&self, jwt: &str) -> Result<Vec<CourseRow>, AppError> {
+    async fn list_courses(&self, user: &CurrentUser) -> Result<Vec<CourseRow>, AppError> {
         const SELECT: &str = "id,name,provider_id,refundable,cost,cost_currency,est_hours,url,refund_conditions,prepares_for_id,catalogue_status,proposed_provider,providers(name),prepares_for:certificates!courses_prepares_for_id_fkey(name),grants:certificates!certificates_course_id_fkey(name)";
         let rows: Vec<RawCourse> = self
             .fetch_all_rows(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "courses",
                 &[("select", SELECT), ("order", "name.asc,id.asc")],
             )
@@ -1131,11 +1098,11 @@ impl SupabaseGateway for HttpSupabaseGateway {
             .collect())
     }
 
-    async fn load_import_lookups(&self, jwt: &str) -> Result<ImportLookups, AppError> {
+    async fn load_import_lookups(&self, user: &CurrentUser) -> Result<ImportLookups, AppError> {
         let (members_r, teams_r, providers_r, cert_types_r, certs_r, courses_r, records_r, learning_r) = tokio::try_join!(
             self.fetch_all_rows::<RawMemberLookup>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "members",
                 &[
                     ("select", "id,email,full_name,team_id,is_active"),
@@ -1144,25 +1111,25 @@ impl SupabaseGateway for HttpSupabaseGateway {
             ),
             self.fetch_all_rows::<RawNamed>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "teams",
                 &[("select", "id,name"), ("order", "name.asc,id.asc")]
             ),
             self.fetch_all_rows::<RawNamed>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "providers",
                 &[("select", "id,name"), ("order", "name.asc,id.asc")]
             ),
             self.fetch_all_rows::<RawNamed>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "cert_types",
                 &[("select", "id,name"), ("order", "name.asc,id.asc")]
             ),
             self.fetch_all_rows::<RawCertLookup>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "certificates",
                 &[
                     ("select", "id,name,provider_id,cert_type_id,validity_months,course_id"),
@@ -1171,7 +1138,7 @@ impl SupabaseGateway for HttpSupabaseGateway {
             ),
             self.fetch_all_rows::<RawCourseLookup>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "courses",
                 &[
                     ("select", "id,name,prepares_for_id,cost,cost_currency,est_hours"),
@@ -1180,7 +1147,7 @@ impl SupabaseGateway for HttpSupabaseGateway {
             ),
             self.fetch_all_rows::<RawTrainingRecordLookup>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "training_records",
                 &[
                     (
@@ -1192,7 +1159,7 @@ impl SupabaseGateway for HttpSupabaseGateway {
             ),
             self.fetch_all_rows::<RawLearningLookup>(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "learning_items",
                 &[
                     (
@@ -1316,11 +1283,11 @@ impl SupabaseGateway for HttpSupabaseGateway {
 
     async fn create_import_batch(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
         payload: NewImportBatch,
     ) -> Result<String, AppError> {
         let url = format!("{}/rest/v1/import_batches", self.supabase_url);
-        let mut headers = self.rest_headers(&self.anon_key, jwt)?;
+        let mut headers = self.rest_headers(&self.anon_key, &user.access_token)?;
         headers.insert("Prefer", HeaderValue::from_static("return=representation"));
 
         let resp = self
@@ -1373,12 +1340,16 @@ impl SupabaseGateway for HttpSupabaseGateway {
         })
     }
 
-    async fn insert_import_rows(&self, jwt: &str, rows: &[NewImportRow]) -> Result<(), AppError> {
+    async fn insert_import_rows(
+        &self,
+        user: &CurrentUser,
+        rows: &[NewImportRow],
+    ) -> Result<(), AppError> {
         if rows.is_empty() {
             return Ok(());
         }
         let url = format!("{}/rest/v1/import_rows", self.supabase_url);
-        let headers = self.rest_headers(&self.anon_key, jwt)?;
+        let headers = self.rest_headers(&self.anon_key, &user.access_token)?;
         let resp = self
             .http
             .post(&url)
@@ -1409,10 +1380,14 @@ impl SupabaseGateway for HttpSupabaseGateway {
         Ok(())
     }
 
-    async fn cleanup_import_batch(&self, jwt: &str, batch_id: &str) -> Result<(), AppError> {
+    async fn cleanup_import_batch(
+        &self,
+        user: &CurrentUser,
+        batch_id: &str,
+    ) -> Result<(), AppError> {
         let url = format!("{}/rest/v1/import_batches", self.supabase_url);
         let id_filter = format!("eq.{batch_id}");
-        if let Ok(mut headers) = self.rest_headers(&self.anon_key, jwt) {
+        if let Ok(mut headers) = self.rest_headers(&self.anon_key, &user.access_token) {
             headers.insert("Prefer", HeaderValue::from_static("return=representation"));
             if let Ok(resp) = self
                 .http
@@ -1433,7 +1408,7 @@ impl SupabaseGateway for HttpSupabaseGateway {
         }
 
         // Fallback: mark the partial batch as discarded so commit_import can never accept it.
-        if let Ok(headers) = self.rest_headers(&self.anon_key, jwt) {
+        if let Ok(headers) = self.rest_headers(&self.anon_key, &user.access_token) {
             let _ = self
                 .http
                 .patch(&url)
@@ -1449,7 +1424,7 @@ impl SupabaseGateway for HttpSupabaseGateway {
 
     async fn get_member_code(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
         member_id: &str,
     ) -> Result<Option<String>, AppError> {
         #[derive(Deserialize)]
@@ -1460,7 +1435,7 @@ impl SupabaseGateway for HttpSupabaseGateway {
         let rows: Vec<CodeRow> = self
             .get_rows(
                 &self.anon_key,
-                jwt,
+                &user.access_token,
                 "members",
                 &[
                     ("select", "code"),
@@ -1476,90 +1451,20 @@ impl SupabaseGateway for HttpSupabaseGateway {
 
     async fn get_record_evidence_path(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
         record_id: &str,
     ) -> Result<Option<EvidenceRef>, AppError> {
-        self.get_evidence_ref(jwt, "training_records", record_id)
+        self.get_evidence_ref(&user.access_token, "training_records", record_id)
             .await
     }
 
     async fn get_skill_evidence(
         &self,
-        jwt: &str,
+        user: &CurrentUser,
         member_skill_id: &str,
     ) -> Result<Option<EvidenceRef>, AppError> {
-        self.get_evidence_ref(jwt, "member_skills", member_skill_id)
+        self.get_evidence_ref(&user.access_token, "member_skills", member_skill_id)
             .await
-    }
-
-    async fn create_signed_storage_url(
-        &self,
-        jwt: &str,
-        bucket: &str,
-        path: &str,
-        expires_in_sec: u64,
-    ) -> Result<String, AppError> {
-        let url = build_storage_sign_url(&self.supabase_url, bucket, path)?;
-        let mut headers = self.rest_headers(&self.anon_key, jwt)?;
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-
-        let resp = self
-            .http
-            .post(&url)
-            .headers(headers)
-            .timeout(TIMEOUT_MEDIUM)
-            .json(&json!({ "expiresIn": expires_in_sec }))
-            .send()
-            .await
-            .map_err(|e| {
-                AppError::internal(
-                    "storage_sign_failed",
-                    "Could not sign evidence URL.",
-                    Some(net_err(&e).to_string()),
-                )
-            })?;
-
-        if !resp.status().is_success() {
-            return Err(AppError::not_found(
-                "evidence_not_found",
-                "Evidence not found.",
-            ));
-        }
-
-        #[derive(Deserialize)]
-        struct SignedResp {
-            #[serde(rename = "signedURL")]
-            signed_url_upper: Option<String>,
-            #[serde(rename = "signedUrl")]
-            signed_url_camel: Option<String>,
-        }
-        let body: SignedResp = resp.json().await.map_err(|e| {
-            AppError::internal(
-                "storage_sign_failed",
-                "Could not sign evidence URL.",
-                Some(net_err(&e).to_string()),
-            )
-        })?;
-
-        let raw_url = body
-            .signed_url_upper
-            .or(body.signed_url_camel)
-            .ok_or_else(|| {
-                AppError::internal(
-                    "storage_sign_failed",
-                    "Could not sign evidence URL.",
-                    Some("signedURL missing in storage response".to_string()),
-                )
-            })?;
-
-        if raw_url.starts_with("http://") || raw_url.starts_with("https://") {
-            Ok(raw_url)
-        } else if raw_url.starts_with("/storage/v1") {
-            Ok(format!("{}{raw_url}", self.supabase_url))
-        } else {
-            let sep = if raw_url.starts_with('/') { "" } else { "/" };
-            Ok(format!("{}/storage/v1{sep}{raw_url}", self.supabase_url))
-        }
     }
 
     async fn claim_ai_call(
@@ -1887,20 +1792,6 @@ mod tests {
     use std::collections::HashMap;
     use tokio::net::TcpListener;
 
-    #[test]
-    fn build_storage_sign_url_percent_encodes_segments() {
-        let url = build_storage_sign_url(
-            "https://example.supabase.co",
-            "certificates",
-            "member 1/cert #2?v=1&x=100%.pdf",
-        )
-        .unwrap();
-        assert_eq!(
-            url,
-            "https://example.supabase.co/storage/v1/object/sign/certificates/member%201/cert%20%232%3Fv=1&x=100%25.pdf"
-        );
-    }
-
     async fn start_stub_supabase(router: Router) -> (String, tokio::task::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -1908,6 +1799,17 @@ mod tests {
             let _ = axum::serve(listener, router).await;
         });
         (format!("http://{addr}"), handle)
+    }
+
+    fn test_user() -> CurrentUser {
+        CurrentUser {
+            id: "u-1".into(),
+            email: String::new(),
+            role: UserRole::Member,
+            member_id: None,
+            access_token: "jwt".into(),
+            claims: json!({}),
+        }
     }
 
     fn gateway_for(base_url: String) -> HttpSupabaseGateway {
@@ -2017,7 +1919,7 @@ mod tests {
 
         let (base_url, handle) = start_stub_supabase(router).await;
         let gw = gateway_for(base_url);
-        let careers = gw.list_member_careers("jwt").await.unwrap();
+        let careers = gw.list_member_careers(&test_user()).await.unwrap();
         assert_eq!(careers.len(), PAGE_SIZE);
         handle.abort();
     }
@@ -2038,7 +1940,7 @@ mod tests {
         );
         let (base_url, handle) = start_stub_supabase(router).await;
         let gw = gateway_for(base_url);
-        let err = gw.list_member_careers("jwt").await.unwrap_err();
+        let err = gw.list_member_careers(&test_user()).await.unwrap_err();
         let detail = format!("{err:?}");
         assert!(detail.contains("code=22P02"), "{detail}");
         assert!(!detail.contains("alice"), "{detail}");
@@ -2076,8 +1978,15 @@ mod tests {
         let (base_url, handle) = start_stub_supabase(router).await;
         let gw = gateway_for(base_url);
 
-        assert!(gw.get_record_evidence_path("jwt", "rec-1").await.is_err());
-        let skill = gw.get_skill_evidence("jwt", "ms-1").await.unwrap().unwrap();
+        assert!(gw
+            .get_record_evidence_path(&test_user(), "rec-1")
+            .await
+            .is_err());
+        let skill = gw
+            .get_skill_evidence(&test_user(), "ms-1")
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(skill.member_id, "m-1");
         assert_eq!(
             skill.evidence_path.as_deref(),
@@ -2085,30 +1994,6 @@ mod tests {
         );
 
         handle.abort();
-    }
-
-    #[test]
-    fn storage_sign_url_rejects_traversal_and_empty_segments() {
-        let ok = build_storage_sign_url("https://x.supabase.co", "certificates", "m 1/r/a b.png")
-            .unwrap();
-        assert_eq!(
-            ok,
-            "https://x.supabase.co/storage/v1/object/sign/certificates/m%201/r/a%20b.png"
-        );
-        for bad in [
-            "m-1/../m-2/a.png",
-            "m-1/./a.png",
-            "m-1//a.png",
-            "/m-1/a.png",
-            "m-1/a.png/",
-            "m-1\\..\\a.png",
-            "m-1/..",
-        ] {
-            assert!(
-                build_storage_sign_url("https://x.supabase.co", "certificates", bad).is_err(),
-                "{bad} must be refused"
-            );
-        }
     }
 
     #[test]

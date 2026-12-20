@@ -134,13 +134,15 @@ pub enum VerificationStatus {
     PendingReview,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CurrentUser {
     pub id: String,
     pub email: String,
     pub role: UserRole,
     pub member_id: Option<String>,
     pub access_token: String,
+    /// Claims the DB sees as `request.jwt.claims`.
+    pub claims: serde_json::Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

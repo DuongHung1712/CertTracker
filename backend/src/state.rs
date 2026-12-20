@@ -7,7 +7,8 @@ use chrono::{DateTime, Utc};
 
 use crate::clients::ai::{AiGatewayFactory, LiveAiGatewayFactory};
 use crate::clients::email::{EmailSenderFactory, LiveEmailSenderFactory};
-use crate::clients::supabase::{HttpSupabaseGateway, SupabaseGateway};
+use crate::clients::storage::{StorageGateway, SupabaseStorage};
+use crate::clients::supabase::{DataGateway, HttpSupabaseGateway};
 use crate::config::Config;
 use crate::domain::ai::{AiErrorCode, EvidenceMime, ImagePage};
 use crate::domain::dates::today_vn;
@@ -66,7 +67,8 @@ impl PageRenderer for DefaultPageRenderer {
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
-    pub supabase: Arc<dyn SupabaseGateway>,
+    pub data: Arc<dyn DataGateway>,
+    pub storage: Arc<dyn StorageGateway>,
     pub ai_gateway_factory: Arc<dyn AiGatewayFactory>,
     pub email_sender_factory: Arc<dyn EmailSenderFactory>,
     pub page_renderer: Arc<dyn PageRenderer>,
@@ -77,8 +79,9 @@ impl AppState {
     pub fn live(config: Config) -> Result<Self, reqwest::Error> {
         let http = reqwest::Client::builder().build()?;
         let config = Arc::new(config);
-        let supabase: Arc<dyn SupabaseGateway> =
-            Arc::new(HttpSupabaseGateway::new(http.clone(), &config));
+        let data: Arc<dyn DataGateway> = Arc::new(HttpSupabaseGateway::new(http.clone(), &config));
+        let storage: Arc<dyn StorageGateway> =
+            Arc::new(SupabaseStorage::new(http.clone(), &config));
         let ai_gateway_factory: Arc<dyn AiGatewayFactory> =
             Arc::new(LiveAiGatewayFactory::new(http.clone()));
         let email_sender_factory: Arc<dyn EmailSenderFactory> =
@@ -88,7 +91,8 @@ impl AppState {
 
         Ok(Self {
             config,
-            supabase,
+            data,
+            storage,
             ai_gateway_factory,
             email_sender_factory,
             page_renderer,

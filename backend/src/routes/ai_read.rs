@@ -11,7 +11,7 @@ use crate::domain::ai::{
     EVIDENCE_EMPTY_MESSAGE, EVIDENCE_TOO_LARGE_MESSAGE, EVIDENCE_WRONG_TYPE_MESSAGE, MAX_CATALOGUE,
     MAX_EVIDENCE_BYTES,
 };
-use crate::domain::models::CatalogueStatus;
+use crate::domain::models::{CatalogueStatus, CurrentUser};
 use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
 use crate::routes::{read_multipart_file, with_private_no_store};
@@ -73,15 +73,9 @@ pub async fn ai_read(
             AppError::service_unavailable("ai_unavailable", UNAVAILABLE_MSG)
         })?;
 
-    let member_code = resolve_limit_key(
-        &state,
-        &user.access_token,
-        &user.id,
-        user.member_id.as_deref(),
-    )
-    .await;
+    let member_code = resolve_limit_key(&state, &user).await;
 
-    let usage_id = match state.supabase.claim_ai_call(FEATURE, &member_code).await? {
+    let usage_id = match state.data.claim_ai_call(FEATURE, &member_code).await? {
         AiClaimResult::Claimed { usage_id } => usage_id,
         AiClaimResult::Refused {
             reason: AiClaimRefusal::DailyLimit,
@@ -120,7 +114,7 @@ pub async fn ai_read(
         output_per_million_usd: state.config.ai_price_output_per_m,
     };
 
-    let certs = match state.supabase.list_certificates(&user.access_token).await {
+    let certs = match state.data.list_certificates(&user).await {
         Ok(c) => c,
         Err(_) => {
             finish_ai_failure(&state, &usage_id, "provider_error").await;
@@ -171,7 +165,7 @@ pub async fn ai_read(
                 rates,
             );
             let _ = state
-                .supabase
+                .data
                 .finish_ai_call(
                     &usage_id,
                     AiUsageFinish {
@@ -201,7 +195,7 @@ pub async fn ai_read(
 
 async fn finish_ai_failure(state: &AppState, usage_id: &str, outcome: &str) {
     let _ = state
-        .supabase
+        .data
         .finish_ai_call(
             usage_id,
             AiUsageFinish {
@@ -214,19 +208,14 @@ async fn finish_ai_failure(state: &AppState, usage_id: &str, outcome: &str) {
         .await;
 }
 
-async fn resolve_limit_key(
-    state: &AppState,
-    jwt: &str,
-    user_id: &str,
-    member_id: Option<&str>,
-) -> String {
-    if let Some(mid) = member_id {
-        if let Ok(Some(code)) = state.supabase.get_member_code(jwt, mid).await {
+async fn resolve_limit_key(state: &AppState, user: &CurrentUser) -> String {
+    if let Some(mid) = user.member_id.as_deref() {
+        if let Ok(Some(code)) = state.data.get_member_code(user, mid).await {
             if !code.is_empty() {
                 return code;
             }
         }
     }
-    let short: String = user_id.chars().take(8).collect();
+    let short: String = user.id.chars().take(8).collect();
     format!("U-{short}")
 }

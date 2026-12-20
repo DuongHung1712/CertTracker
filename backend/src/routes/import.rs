@@ -65,15 +65,14 @@ pub async fn parse_import(
     let table = read_import_table(&bytes)
         .map_err(|msg| AppError::unprocessable_entity("invalid_workbook", msg))?;
 
-    let jwt = &user.access_token;
-    let lookups = state.supabase.load_import_lookups(jwt).await?;
+    let lookups = state.data.load_import_lookups(&user).await?;
     let today = state.clock.today_vn();
     let plan = build_import_plan(&table, &lookups, &today);
 
     let batch_id = state
-        .supabase
+        .data
         .create_import_batch(
-            jwt,
+            &user,
             NewImportBatch {
                 file_name,
                 sheet_name: truncate_text(&table.sheet_name, MAX_FILENAME_CHARS),
@@ -105,8 +104,8 @@ pub async fn parse_import(
         .collect();
 
     for chunk in staged_rows.chunks(IMPORT_CHUNK_SIZE) {
-        if let Err(err) = state.supabase.insert_import_rows(jwt, chunk).await {
-            let _ = state.supabase.cleanup_import_batch(jwt, &batch_id).await;
+        if let Err(err) = state.data.insert_import_rows(&user, chunk).await {
+            let _ = state.data.cleanup_import_batch(&user, &batch_id).await;
             return Err(err);
         }
     }

@@ -91,11 +91,10 @@ pub async fn export_records(
     AuthUser(user): AuthUser,
     State(state): State<AppState>,
 ) -> Result<Response, AppError> {
-    let jwt = &user.access_token;
     let (records, careers, items) = tokio::try_join!(
-        state.supabase.list_records(jwt),
-        state.supabase.list_member_careers(jwt),
-        state.supabase.list_learning_items(jwt),
+        state.data.list_records(&user),
+        state.data.list_member_careers(&user),
+        state.data.list_learning_items(&user),
     )?;
 
     let mut rows = with_career_columns(records, &careers);
@@ -116,10 +115,9 @@ pub async fn export_catalogue(
     AdminUser(AuthUser(user)): AdminUser,
     State(state): State<AppState>,
 ) -> Result<Response, AppError> {
-    let jwt = &user.access_token;
     let (certificates, courses) = tokio::try_join!(
-        state.supabase.list_certificates(jwt),
-        state.supabase.list_courses(jwt),
+        state.data.list_certificates(&user),
+        state.data.list_courses(&user),
     )?;
     // Only approved entries are exported (TS: catalogueStatus === "approved").
     let certificates: Vec<_> = certificates

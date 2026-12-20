@@ -5,11 +5,12 @@ use axum::response::{IntoResponse, Response};
 
 use crate::clients::supabase::{EvidenceRef, EVIDENCE_BUCKET};
 use crate::domain::dates::is_valid_guid;
+use crate::domain::models::CurrentUser;
 use crate::error::AppError;
 use crate::middleware::auth::AuthUser;
 use crate::state::AppState;
 
-const SIGNED_URL_TTL_SEC: u64 = 60;
+const SIGNED_URL_TTL_SEC: u32 = 60;
 pub const NOT_FOUND_TEXT: &str = "Evidence not found.";
 
 fn not_found() -> AppError {
@@ -27,12 +28,12 @@ fn is_own_record_path(path: &str, prefix: &str) -> bool {
 /// nothing about the row's existence leaks, and storage HTTP statuses never reach the client.
 async fn redirect_to_evidence(
     state: &AppState,
-    jwt: &str,
+    user: &CurrentUser,
     path: &str,
 ) -> Result<Response, AppError> {
     let signed_url = state
-        .supabase
-        .create_signed_storage_url(jwt, EVIDENCE_BUCKET, path, SIGNED_URL_TTL_SEC)
+        .storage
+        .signed_url(user, EVIDENCE_BUCKET, path, SIGNED_URL_TTL_SEC)
         .await
         .map_err(|_| not_found())?;
     let location = HeaderValue::from_str(&signed_url).map_err(|_| not_found())?;
@@ -60,15 +61,15 @@ pub async fn record_evidence(
         return Err(not_found());
     }
     let found = state
-        .supabase
-        .get_record_evidence_path(&user.access_token, &id)
+        .data
+        .get_record_evidence_path(&user, &id)
         .await
         .map_err(|_| not_found())?;
     let (member_id, path) = own_path(found)?;
     if !is_own_record_path(&path, &format!("{member_id}/{id}/")) {
         return Err(not_found());
     }
-    redirect_to_evidence(&state, &user.access_token, &path).await
+    redirect_to_evidence(&state, &user, &path).await
 }
 
 pub async fn skill_evidence(
@@ -81,8 +82,8 @@ pub async fn skill_evidence(
         return Err(not_found());
     }
     let found = state
-        .supabase
-        .get_skill_evidence(&user.access_token, &id)
+        .data
+        .get_skill_evidence(&user, &id)
         .await
         .map_err(|_| not_found())?;
     let (member_id, path) = own_path(found)?;
@@ -90,5 +91,5 @@ pub async fn skill_evidence(
     if !path.starts_with(&format!("{member_id}/skills/{id}/")) {
         return Err(not_found());
     }
-    redirect_to_evidence(&state, &user.access_token, &path).await
+    redirect_to_evidence(&state, &user, &path).await
 }

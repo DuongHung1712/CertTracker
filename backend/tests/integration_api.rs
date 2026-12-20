@@ -24,9 +24,10 @@ use certtracker_backend::clients::ai::{
 use certtracker_backend::clients::email::{
     ConsoleEmailSender, EmailConfigError, EmailSender, EmailSenderFactory, LiveEmailSenderFactory,
 };
+use certtracker_backend::clients::storage::{build_storage_sign_url, StorageGateway};
 use certtracker_backend::clients::supabase::{
-    build_storage_sign_url, AiClaimRefusal, AiClaimResult, AiUsageFinish, EvidenceRef,
-    NewImportBatch, NewImportRow, SupabaseGateway,
+    AiClaimRefusal, AiClaimResult, AiUsageFinish, DataGateway, EvidenceRef, NewImportBatch,
+    NewImportRow,
 };
 use certtracker_backend::config::Config;
 use certtracker_backend::domain::ai::{AiErrorCode, ExtractResponse, ExtractResult};
@@ -104,7 +105,7 @@ impl FakeSupabase {
 }
 
 #[async_trait]
-impl SupabaseGateway for FakeSupabase {
+impl DataGateway for FakeSupabase {
     async fn authenticate_user(&self, jwt: &str) -> Result<Option<CurrentUser>, AppError> {
         if self.panic_on_auth.load(Ordering::SeqCst) {
             panic!("boom alice@example.com");
@@ -123,6 +124,7 @@ impl SupabaseGateway for FakeSupabase {
                 role: UserRole::Admin,
                 member_id: Some("m-admin".into()),
                 access_token: jwt.to_string(),
+                claims: serde_json::json!({}),
             })),
             "manager-token" => Ok(Some(CurrentUser {
                 id: "33333333-3333-3333-3333-333333333333".into(),
@@ -130,6 +132,7 @@ impl SupabaseGateway for FakeSupabase {
                 role: UserRole::Manager,
                 member_id: Some("m-mgr".into()),
                 access_token: jwt.to_string(),
+                claims: serde_json::json!({}),
             })),
             "member-token" => Ok(Some(CurrentUser {
                 id: "22222222-2222-2222-2222-222222222222".into(),
@@ -137,12 +140,13 @@ impl SupabaseGateway for FakeSupabase {
                 role: UserRole::Member,
                 member_id: Some("m-1".into()),
                 access_token: jwt.to_string(),
+                claims: serde_json::json!({}),
             })),
             _ => Ok(None),
         }
     }
 
-    async fn list_records(&self, _jwt: &str) -> Result<Vec<RecordRow>, AppError> {
+    async fn list_records(&self, _user: &CurrentUser) -> Result<Vec<RecordRow>, AppError> {
         Ok(vec![RecordRow {
             id: VALID_GUID.into(),
             member_id: "m-1".into(),
@@ -183,7 +187,7 @@ impl SupabaseGateway for FakeSupabase {
 
     async fn list_member_careers(
         &self,
-        _jwt: &str,
+        _user: &CurrentUser,
     ) -> Result<HashMap<String, MemberCareer>, AppError> {
         Ok(HashMap::from([(
             "m-1".to_string(),
@@ -196,7 +200,7 @@ impl SupabaseGateway for FakeSupabase {
         )]))
     }
 
-    async fn list_learning_items(&self, _jwt: &str) -> Result<Vec<LearningRow>, AppError> {
+    async fn list_learning_items(&self, _user: &CurrentUser) -> Result<Vec<LearningRow>, AppError> {
         Ok(vec![
             LearningRow {
                 id: "l-open".into(),
@@ -243,7 +247,10 @@ impl SupabaseGateway for FakeSupabase {
         ])
     }
 
-    async fn list_certificates(&self, _jwt: &str) -> Result<Vec<CertificateRow>, AppError> {
+    async fn list_certificates(
+        &self,
+        _user: &CurrentUser,
+    ) -> Result<Vec<CertificateRow>, AppError> {
         Ok(vec![CertificateRow {
             id: VALID_GUID.into(),
             name: "AWS SAA".into(),
@@ -263,7 +270,7 @@ impl SupabaseGateway for FakeSupabase {
         }])
     }
 
-    async fn list_courses(&self, _jwt: &str) -> Result<Vec<CourseRow>, AppError> {
+    async fn list_courses(&self, _user: &CurrentUser) -> Result<Vec<CourseRow>, AppError> {
         Ok(vec![CourseRow {
             id: "c-1".into(),
             name: "AWS SAA Prep".into(),
@@ -282,19 +289,23 @@ impl SupabaseGateway for FakeSupabase {
         }])
     }
 
-    async fn load_import_lookups(&self, _jwt: &str) -> Result<ImportLookups, AppError> {
+    async fn load_import_lookups(&self, _user: &CurrentUser) -> Result<ImportLookups, AppError> {
         Ok(ImportLookups::default())
     }
 
     async fn create_import_batch(
         &self,
-        _jwt: &str,
+        _user: &CurrentUser,
         _payload: NewImportBatch,
     ) -> Result<String, AppError> {
         Ok("batch-1234".to_string())
     }
 
-    async fn insert_import_rows(&self, _jwt: &str, rows: &[NewImportRow]) -> Result<(), AppError> {
+    async fn insert_import_rows(
+        &self,
+        _user: &CurrentUser,
+        rows: &[NewImportRow],
+    ) -> Result<(), AppError> {
         self.inserted_chunk_sizes.lock().unwrap().push(rows.len());
         if self.fail_insert_import_rows.load(Ordering::SeqCst) {
             return Err(AppError::internal(
@@ -306,7 +317,11 @@ impl SupabaseGateway for FakeSupabase {
         Ok(())
     }
 
-    async fn cleanup_import_batch(&self, _jwt: &str, batch_id: &str) -> Result<(), AppError> {
+    async fn cleanup_import_batch(
+        &self,
+        _user: &CurrentUser,
+        batch_id: &str,
+    ) -> Result<(), AppError> {
         self.cleaned_batches
             .lock()
             .unwrap()
@@ -316,7 +331,7 @@ impl SupabaseGateway for FakeSupabase {
 
     async fn get_member_code(
         &self,
-        _jwt: &str,
+        _user: &CurrentUser,
         _member_id: &str,
     ) -> Result<Option<String>, AppError> {
         Ok(Some("EMP001".to_string()))
@@ -324,7 +339,7 @@ impl SupabaseGateway for FakeSupabase {
 
     async fn get_record_evidence_path(
         &self,
-        _jwt: &str,
+        _user: &CurrentUser,
         record_id: &str,
     ) -> Result<Option<EvidenceRef>, AppError> {
         let path = match record_id {
@@ -341,7 +356,7 @@ impl SupabaseGateway for FakeSupabase {
 
     async fn get_skill_evidence(
         &self,
-        _jwt: &str,
+        _user: &CurrentUser,
         member_skill_id: &str,
     ) -> Result<Option<EvidenceRef>, AppError> {
         let path = match member_skill_id {
@@ -355,17 +370,6 @@ impl SupabaseGateway for FakeSupabase {
             member_id: "m-1".into(),
             evidence_path: path,
         }))
-    }
-
-    async fn create_signed_storage_url(
-        &self,
-        _jwt: &str,
-        bucket: &str,
-        path: &str,
-        expires_in_sec: u64,
-    ) -> Result<String, AppError> {
-        let base = build_storage_sign_url("https://example.supabase.co", bucket, path)?;
-        Ok(format!("{base}?token=signed&expires={expires_in_sec}"))
     }
 
     async fn claim_ai_call(
@@ -458,6 +462,20 @@ impl SupabaseGateway for FakeSupabase {
     }
 }
 
+#[async_trait]
+impl StorageGateway for FakeSupabase {
+    async fn signed_url(
+        &self,
+        _user: &CurrentUser,
+        bucket: &str,
+        path: &str,
+        expires_in_secs: u32,
+    ) -> Result<String, AppError> {
+        let base = build_storage_sign_url("https://example.supabase.co", bucket, path)?;
+        Ok(format!("{base}?token=signed&expires={expires_in_secs}"))
+    }
+}
+
 fn make_config(cron_secret: Option<&str>) -> Config {
     let mut env = HashMap::from([
         ("APP_ENV".to_string(), "development".to_string()),
@@ -481,7 +499,8 @@ fn make_state(cron_secret: Option<&str>) -> (AppState, Arc<FakeSupabase>) {
     let supabase = Arc::new(FakeSupabase::new());
     let state = AppState {
         config: Arc::new(make_config(cron_secret)),
-        supabase: supabase.clone(),
+        data: supabase.clone(),
+        storage: supabase.clone(),
         ai_gateway_factory: Arc::new(FakeAiFactory),
         email_sender_factory: Arc::new(FakeEmailFactory),
         page_renderer: Arc::new(DefaultPageRenderer),
