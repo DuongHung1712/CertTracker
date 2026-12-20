@@ -11,6 +11,8 @@ use uuid::Uuid;
 use crate::config::JwtConfig;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(60);
+/// A key set older than this is refetched even for a known kid, so a removed key stops being trusted.
+const MAX_KEY_AGE: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone)]
 pub struct VerifiedClaims {
@@ -21,13 +23,23 @@ pub struct VerifiedClaims {
 
 type Fetcher = Box<dyn Fn() -> Pin<Box<dyn Future<Output = Option<JwkSet>> + Send>> + Send + Sync>;
 
+type KeyMap = HashMap<String, (Algorithm, DecodingKey)>;
+
+#[derive(Default)]
+struct KeySet {
+    keys: KeyMap,
+    /// When the keys were last replaced by a successful, non-empty fetch.
+    fetched: Option<Instant>,
+}
+
 pub struct JwksVerifier {
     fetch: Fetcher,
-    keys: RwLock<HashMap<String, (Algorithm, DecodingKey)>>,
+    keys: RwLock<KeySet>,
     last_fetch: Mutex<Option<Instant>>,
     audience: String,
     issuer: Option<String>,
     refresh_interval: Duration,
+    max_key_age: Duration,
 }
 
 impl JwksVerifier {
@@ -66,18 +78,24 @@ impl JwksVerifier {
     pub(crate) fn with_fetcher(cfg: &JwtConfig, fetch: Fetcher) -> Self {
         Self {
             fetch,
-            keys: RwLock::new(HashMap::new()),
+            keys: RwLock::new(KeySet::default()),
             last_fetch: Mutex::new(None),
             audience: cfg.audience.clone(),
             issuer: cfg.issuer.clone(),
             refresh_interval: REFRESH_INTERVAL,
+            max_key_age: MAX_KEY_AGE,
         }
     }
 
     /// Fetches the key set once at startup; `false` if no usable keys arrived (the lazy refresh still recovers).
     pub async fn warm(&self) -> bool {
         self.key_for("").await;
-        !self.keys.read().await.is_empty()
+        let ok = !self.keys.read().await.keys.is_empty();
+        if !ok {
+            // A failed warm-up must not hold back the first real request.
+            *self.last_fetch.lock().await = None;
+        }
+        ok
     }
 
     /// `None` for every invalid token; no detail about why leaves this function.
@@ -105,32 +123,54 @@ impl JwksVerifier {
         Some(VerifiedClaims { sub, role, raw })
     }
 
+    /// A known kid is served from cache only while the key set is younger than `max_key_age`.
+    fn fresh(&self, set: &KeySet) -> bool {
+        set.fetched.is_some_and(|t| t.elapsed() < self.max_key_age)
+    }
+
     async fn key_for(&self, kid: &str) -> Option<(Algorithm, DecodingKey)> {
-        if let Some(k) = self.keys.read().await.get(kid) {
-            return Some(k.clone());
+        {
+            let set = self.keys.read().await;
+            if self.fresh(&set) {
+                if let Some(k) = set.keys.get(kid).cloned() {
+                    return Some(k);
+                }
+            }
         }
-        // One refetch per interval; the lock also serialises concurrent unknown-kid lookups.
+        // One refetch per interval; the lock also serialises concurrent lookups.
         let mut last = self.last_fetch.lock().await;
-        if let Some(k) = self.keys.read().await.get(kid) {
-            return Some(k.clone());
-        }
-        if last.is_some_and(|t| t.elapsed() < self.refresh_interval) {
-            return None;
+        {
+            let set = self.keys.read().await;
+            if self.fresh(&set) {
+                if let Some(k) = set.keys.get(kid).cloned() {
+                    return Some(k);
+                }
+            }
+            // Throttled: a stale known key stays usable until a fetch succeeds.
+            if last.is_some_and(|t| t.elapsed() < self.refresh_interval) {
+                return set.keys.get(kid).cloned();
+            }
         }
         *last = Some(Instant::now());
-        let set = (self.fetch)().await?;
+        let stale = || async { self.keys.read().await.keys.get(kid).cloned() };
+        let Some(set) = (self.fetch)().await else {
+            return stale().await;
+        };
         let parsed = parse_keys(&set);
         // An empty or unusable set keeps the previous keys; the attempt still counts toward the window.
         if parsed.is_empty() {
-            return None;
+            return stale().await;
         }
         let found = parsed.get(kid).cloned();
-        *self.keys.write().await = parsed;
+        *self.keys.write().await = KeySet {
+            keys: parsed,
+            fetched: Some(Instant::now()),
+        };
         found
     }
 }
 
-fn parse_keys(set: &JwkSet) -> HashMap<String, (Algorithm, DecodingKey)> {
+fn parse_keys(set: &JwkSet) -> KeyMap {
     set.keys
         .iter()
         .filter_map(|jwk| {
@@ -303,6 +343,77 @@ mod tests {
         let mut c = claims();
         c["nbf"] = json!(now() + 600);
         assert!(verifier().verify(&sign(&c, "k1")).await.is_none());
+    }
+
+    /// Fetcher that serves `sets[n]` on the n-th call (the last one repeats); `None` entries fail.
+    fn scripted(sets: Vec<Option<JwkSet>>, count: Arc<AtomicUsize>) -> JwksVerifier {
+        JwksVerifier::with_fetcher(
+            &cfg(),
+            Box::new(move || {
+                let n = count.fetch_add(1, Ordering::SeqCst).min(sets.len() - 1);
+                let set = sets[n].clone();
+                Box::pin(async move { set })
+            }),
+        )
+    }
+
+    fn empty_set() -> JwkSet {
+        serde_json::from_value(json!({"keys": []})).unwrap()
+    }
+
+    fn other_key_set() -> JwkSet {
+        serde_json::from_value(json!({"keys": [
+            {"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": "k2", "x": X, "y": Y}
+        ]}))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn refetches_known_kid_after_max_age() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let mut v = scripted(vec![Some(jwks())], count.clone());
+        v.refresh_interval = Duration::ZERO;
+        v.max_key_age = Duration::ZERO;
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+        // Within the max age a known kid is served from cache.
+        v.max_key_age = MAX_KEY_AGE;
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn removed_key_rejected_after_refetch() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let mut v = scripted(vec![Some(jwks()), Some(other_key_set())], count);
+        v.refresh_interval = Duration::ZERO;
+        v.max_key_age = Duration::ZERO;
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_none());
+        assert!(v.verify(&sign(&claims(), "k2")).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn stale_keys_kept_when_refetch_fails() {
+        for second in [None, Some(empty_set())] {
+            let count = Arc::new(AtomicUsize::new(0));
+            let mut v = scripted(vec![Some(jwks()), second], count.clone());
+            v.refresh_interval = Duration::ZERO;
+            v.max_key_age = Duration::ZERO;
+            assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+            assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+            assert_eq!(count.load(Ordering::SeqCst), 2);
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_warm_does_not_consume_refetch_window() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let v = scripted(vec![None, Some(jwks())], count.clone());
+        assert!(!v.warm().await);
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+        assert_eq!(count.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]
