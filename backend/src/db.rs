@@ -105,6 +105,11 @@ impl Db {
         })
     }
 
+    #[cfg(feature = "db-tests")]
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
     /// Everything is `set local`, so role and claims vanish at commit/rollback and cannot reach
     /// the next request on the same pooled connection.
     pub async fn begin_as(

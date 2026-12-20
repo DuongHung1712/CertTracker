@@ -59,14 +59,14 @@ async fn claims_do_not_leak_across_pooled_connections() {
     );
     tx.commit().await.unwrap();
 
-    let mut tx = db.begin_as(DbRole::Anon, None).await.unwrap();
-    assert_eq!(scalar(&mut tx, "select auth.uid()::text").await, None);
-    let c = scalar(
-        &mut tx,
-        "select current_setting('request.jwt.claims', true)",
-    )
-    .await;
-    assert!(matches!(c.as_deref(), None | Some("")), "{c:?}");
+    // Raw pool, no begin_as: only the connection's own state can show a leak.
+    let (user, claims): (String, Option<String>) =
+        sqlx::query_as("select current_user::text, current_setting('request.jwt.claims', true)")
+            .fetch_one(db.pool())
+            .await
+            .unwrap();
+    assert_eq!(user, "certtracker_api");
+    assert!(matches!(claims.as_deref(), None | Some("")), "{claims:?}");
 }
 
 #[tokio::test]
