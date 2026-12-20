@@ -3,6 +3,8 @@ use std::fmt;
 use std::path::Path;
 
 use thiserror::Error;
+
+use crate::db::{DbConfig, DEFAULT_DB_POOL_SIZE, DEFAULT_DB_STATEMENT_TIMEOUT_MS};
 use url::Url;
 
 pub const DEFAULT_BE_PORT: u16 = 3001;
@@ -26,6 +28,8 @@ pub struct Config {
     pub supabase_url: String,
     pub supabase_anon_key: String,
     pub supabase_service_role_key: Option<String>,
+    /// `None` while the data gateway is not Postgres (DATABASE_URL unset).
+    pub database: Option<DbConfig>,
     pub cron_secret: Option<String>,
     pub app_url: Option<String>,
     pub is_production: bool,
@@ -57,6 +61,7 @@ impl fmt::Debug for Config {
                     .as_ref()
                     .map(|_| "[REDACTED]"),
             )
+            .field("database", &self.database)
             .field(
                 "cron_secret",
                 &self.cron_secret.as_ref().map(|_| "[REDACTED]"),
@@ -127,6 +132,22 @@ impl Config {
             .ok_or(ConfigError::Missing("NEXT_PUBLIC_SUPABASE_ANON_KEY"))?;
 
         let supabase_service_role_key = non_empty("SUPABASE_SERVICE_ROLE_KEY");
+        let database = match non_empty("DATABASE_URL") {
+            Some(url) => Some(DbConfig {
+                url,
+                pool_size: parse_num(
+                    "DB_POOL_SIZE",
+                    non_empty("DB_POOL_SIZE"),
+                    DEFAULT_DB_POOL_SIZE,
+                )?,
+                statement_timeout_ms: parse_num(
+                    "DB_STATEMENT_TIMEOUT_MS",
+                    non_empty("DB_STATEMENT_TIMEOUT_MS"),
+                    DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+                )?,
+            }),
+            None => None,
+        };
         let cron_secret = non_empty("CRON_SECRET");
         let app_url = non_empty("APP_URL").and_then(|v| normalize_app_url(&v));
 
@@ -212,6 +233,7 @@ impl Config {
             supabase_url,
             supabase_anon_key,
             supabase_service_role_key,
+            database,
             cron_secret,
             app_url,
             is_production,
@@ -227,6 +249,23 @@ impl Config {
             resend_api_key,
             email_from,
         })
+    }
+}
+
+fn parse_num<T: std::str::FromStr + PartialOrd + Default>(
+    name: &'static str,
+    raw: Option<String>,
+    default: T,
+) -> Result<T, ConfigError> {
+    match raw {
+        None => Ok(default),
+        Some(r) => match r.parse::<T>() {
+            Ok(v) if v > T::default() => Ok(v),
+            _ => Err(ConfigError::Invalid {
+                name,
+                reason: format!("expected a positive integer, got '{r}'"),
+            }),
+        },
     }
 }
 
@@ -368,6 +407,22 @@ mod tests {
         assert!(rendered.contains("[REDACTED]"));
         assert_eq!(cfg.supabase_url, "https://example.supabase.co");
         assert_eq!(cfg.be_port, 3001);
+    }
+
+    #[test]
+    fn database_config_defaults_and_redacts_password() {
+        let mut env = base_env();
+        assert!(Config::from_map(&env).unwrap().database.is_none());
+        env.insert(
+            "DATABASE_URL".to_string(),
+            "postgres://u:hunter2@127.0.0.1:5432/d".to_string(),
+        );
+        let cfg = Config::from_map(&env).unwrap();
+        let db = cfg.database.as_ref().unwrap();
+        assert_eq!((db.pool_size, db.statement_timeout_ms), (10, 10_000));
+        assert!(!format!("{cfg:?}").contains("hunter2"));
+        env.insert("DB_POOL_SIZE".to_string(), "0".to_string());
+        assert!(Config::from_map(&env).is_err());
     }
 
     #[test]
