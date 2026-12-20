@@ -76,3 +76,26 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+
+  db-selfhost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: sqlx-cache
+        with:
+          path: |
+            ~/.cargo/bin
+            ~/.cargo/registry
+          key: sqlx-cli-0.8-${{ runner.os }}
+      - name: Install sqlx-cli
+        run: |
+          if ! command -v sqlx >/dev/null; then
+            cargo install sqlx-cli --version '^0.8' --no-default-features --features postgres,rustls
+          fi
+      - run: docker compose -f backend/db/compose.yml up -d --build --wait
+      - run: backend/db/reset.sh
+      - run: backend/db/test.sh
+      - if: failure()
+        run: docker compose -f backend/db/compose.yml logs db
