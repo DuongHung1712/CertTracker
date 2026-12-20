@@ -1,4 +1,12 @@
+use certtracker_backend::auth::jwt::JwksVerifier;
+use certtracker_backend::clients::postgres::PgGateway;
+use certtracker_backend::clients::supabase::DataGateway;
+use certtracker_backend::config::JwtConfig;
 use certtracker_backend::db::{Db, DbConfig};
+use certtracker_backend::domain::models::CurrentUser;
+use jsonwebtoken::jwk::JwkSet;
+use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use serde_json::json;
 
 pub const MEMBER_USER: &str = "5eed0000-0000-0000-0000-00000000f00c";
 pub const ADMIN_USER: &str = "5eed0000-0000-0000-0000-00000000f00a";
@@ -34,4 +42,61 @@ pub async fn test_db_with(pool_size: u32, statement_timeout_ms: u64) -> Db {
     Db::connect(&config(database_url(), pool_size, statement_timeout_ms))
         .await
         .expect("connect as the API role")
+}
+
+pub const MANAGER_USER: &str = "5eed0000-0000-0000-0000-00000000f00b";
+pub const TEAM_CLOUD: &str = "5eed0000-0000-0000-0000-00000000a001";
+pub const MEMBER_ID: &str = "5eed0000-0000-0000-0000-00000000b003";
+pub const OTHER_MEMBER_ID: &str = "5eed0000-0000-0000-0000-00000000b001";
+
+// Test-only P-256 key (tests/fixtures); x/y are its public coordinates.
+const PRIV_DER: &[u8] = include_bytes!("../fixtures/es256_test_private.der");
+const X: &str = "TgbcCC8DnAU6JMrk9VXzqGxmvCi7nvmYqk74pioHow4";
+const Y: &str = "XDIKDPVaH0IulWp5INIqsg2TC8-yBlT0zVHF5R4MHls";
+
+fn jwt_config() -> JwtConfig {
+    JwtConfig {
+        jwks_url: "http://127.0.0.1:1/jwks".into(),
+        audience: "authenticated".into(),
+        issuer: None,
+    }
+}
+
+pub fn sign_for(user_id: &str) -> String {
+    let exp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 600;
+    let claims = json!({
+        "sub": user_id, "role": "authenticated", "aud": "authenticated", "exp": exp,
+        "email": format!("{user_id}@example.test"),
+    });
+    let mut h = Header::new(Algorithm::ES256);
+    h.kid = Some("k1".into());
+    encode(&h, &claims, &EncodingKey::from_ec_der(PRIV_DER)).unwrap()
+}
+
+pub async fn test_gateway() -> PgGateway {
+    let keys: JwkSet = serde_json::from_value(json!({"keys": [
+        {"kty": "EC", "crv": "P-256", "alg": "ES256", "use": "sig", "kid": "k1", "x": X, "y": Y}
+    ]}))
+    .unwrap();
+    PgGateway::new(
+        test_db().await,
+        JwksVerifier::with_static_keys(keys, &jwt_config()),
+    )
+}
+
+/// Authenticates through the gateway, as a request would.
+pub async fn user_for(gw: &PgGateway, user_id: &str) -> CurrentUser {
+    gw.authenticate_user(&sign_for(user_id))
+        .await
+        .unwrap()
+        .expect("seeded user authenticates")
+}
+
+/// Superuser pool (bypasses RLS) for ground-truth counts.
+pub async fn admin_pool() -> sqlx::PgPool {
+    sqlx::PgPool::connect(&admin_url()).await.unwrap()
 }

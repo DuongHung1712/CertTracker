@@ -572,7 +572,7 @@ struct ProfileRow {
 }
 
 #[derive(Deserialize)]
-struct RawRecordView {
+pub(crate) struct RawRecordView {
     id: Option<String>,
     member_id: Option<String>,
     member_code: Option<String>,
@@ -610,7 +610,7 @@ struct RawRecordView {
 }
 
 #[derive(Deserialize)]
-struct RawMemberProfileView {
+pub(crate) struct RawMemberProfileView {
     member_id: Option<String>,
     career_role_id: Option<String>,
     career_role_name: Option<String>,
@@ -619,7 +619,7 @@ struct RawMemberProfileView {
 }
 
 #[derive(Deserialize)]
-struct RawLearningView {
+pub(crate) struct RawLearningView {
     id: Option<String>,
     member_id: Option<String>,
     member_code: Option<String>,
@@ -647,7 +647,7 @@ struct NestedName {
 }
 
 #[derive(Deserialize)]
-struct RawCertificate {
+pub(crate) struct RawCertificate {
     id: String,
     name: String,
     kind: CertificateKind,
@@ -666,7 +666,7 @@ struct RawCertificate {
 }
 
 #[derive(Deserialize)]
-struct RawCourse {
+pub(crate) struct RawCourse {
     id: String,
     name: String,
     provider_id: Option<String>,
@@ -685,7 +685,7 @@ struct RawCourse {
 }
 
 #[derive(Deserialize)]
-struct RawMemberLookup {
+pub(crate) struct RawMemberLookup {
     id: String,
     email: String,
     full_name: String,
@@ -694,13 +694,13 @@ struct RawMemberLookup {
 }
 
 #[derive(Deserialize)]
-struct RawNamed {
+pub(crate) struct RawNamed {
     id: String,
     name: String,
 }
 
 #[derive(Deserialize)]
-struct RawCertLookup {
+pub(crate) struct RawCertLookup {
     id: String,
     name: String,
     provider_id: Option<String>,
@@ -710,7 +710,7 @@ struct RawCertLookup {
 }
 
 #[derive(Deserialize)]
-struct RawCourseLookup {
+pub(crate) struct RawCourseLookup {
     id: String,
     name: String,
     prepares_for_id: Option<String>,
@@ -720,7 +720,7 @@ struct RawCourseLookup {
 }
 
 #[derive(Deserialize)]
-struct RawTrainingRecordLookup {
+pub(crate) struct RawTrainingRecordLookup {
     id: String,
     member_id: String,
     certificate_id: String,
@@ -736,7 +736,7 @@ struct RawTrainingRecordLookup {
 }
 
 #[derive(Deserialize)]
-struct RawLearningLookup {
+pub(crate) struct RawLearningLookup {
     id: String,
     member_id: String,
     course_id: Option<String>,
@@ -802,6 +802,288 @@ struct RawClaimNotification {
     log_id: Option<String>,
     log_attempts: Option<i32>,
     log_status: Option<String>,
+}
+
+pub(crate) fn map_records(rows: Vec<RawRecordView>) -> Result<Vec<RecordRow>, AppError> {
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        let (Some(id), Some(member_id), Some(certificate_id), Some(status)) =
+            (r.id, r.member_id, r.certificate_id, r.status)
+        else {
+            continue;
+        };
+        let certificate_kind = r.certificate_kind.ok_or_else(|| {
+            AppError::internal(
+                "broken_view_join",
+                "Could not export the data. Try again.",
+                Some("certificate_kind missing in v_training_records".to_string()),
+            )
+        })?;
+        out.push(RecordRow {
+            id,
+            member_id,
+            member_code: r.member_code.unwrap_or_default(),
+            member_name: r.member_name.unwrap_or_default(),
+            member_email: r.member_email.unwrap_or_default(),
+            team_id: r.team_id,
+            team_name: r.team_name,
+            certificate_id,
+            certificate_name: r.certificate_name.unwrap_or_default(),
+            certificate_kind,
+            course_id: r.course_id,
+            course_name: r.course_name,
+            cert_type_name: r.cert_type_name,
+            provider_name: r.provider_name,
+            validity_months: r.validity_months,
+            cost: r.cost,
+            cost_currency: Currency::from_db(r.cost_currency.as_deref()),
+            est_hours: r.est_hours,
+            status,
+            progress: r.progress.unwrap_or(0),
+            planned_exam_date: r.planned_exam_date,
+            issued_date: r.issued_date,
+            certificate_url: r.certificate_url,
+            has_evidence: r.evidence_path.is_some(),
+            via_company: r.via_company.unwrap_or(false),
+            refund_status: r.refund_status.unwrap_or(RefundStatus::NA),
+            notes: r.notes,
+            expiry_date: r.expiry_date,
+            days_to_expiry: r.days_to_expiry,
+            expiry_status: r.expiry_status,
+            approval: r.approval,
+            approval_note: r.approval_note,
+            certificate_catalogue_status: r.certificate_catalogue_status,
+            renewed: r.renewed.unwrap_or(false),
+        });
+    }
+    Ok(out)
+}
+
+pub(crate) fn map_careers(
+    rows: Vec<RawMemberProfileView>,
+) -> Result<HashMap<String, MemberCareer>, AppError> {
+    let mut map = HashMap::with_capacity(rows.len());
+    for row in rows {
+        if let Some(member_id) = row.member_id {
+            map.insert(
+                member_id,
+                MemberCareer {
+                    career_role_id: row.career_role_id,
+                    career_role_name: row.career_role_name,
+                    career_start: row.career_start,
+                    yoe_years: row.yoe_years,
+                },
+            );
+        }
+    }
+    Ok(map)
+}
+
+pub(crate) fn map_learning(rows: Vec<RawLearningView>) -> Result<Vec<LearningRow>, AppError> {
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        let (Some(id), Some(member_id), Some(status)) = (row.id, row.member_id, row.status) else {
+            continue;
+        };
+        let is_self_study = row.is_self_study.unwrap_or(row.course_id.is_none());
+        out.push(LearningRow {
+            id,
+            member_id,
+            member_code: row.member_code.unwrap_or_default(),
+            member_name: row.member_name.unwrap_or_default(),
+            member_email: row.member_email.unwrap_or_default(),
+            team_id: row.team_id,
+            team_name: row.team_name,
+            course_id: row.course_id,
+            course_name: row.course_name,
+            provider_name: row.provider_name,
+            course_catalogue_status: row.course_catalogue_status,
+            target_certificate_id: row.target_certificate_id,
+            target_certificate_name: row.target_certificate_name,
+            status,
+            progress: row.progress.unwrap_or(0),
+            planned_date: row.planned_date,
+            finished_date: row.finished_date,
+            notes: row.notes,
+            is_self_study,
+        });
+    }
+    Ok(out)
+}
+
+pub(crate) fn map_certificates(rows: Vec<RawCertificate>) -> Result<Vec<CertificateRow>, AppError> {
+    Ok(rows
+        .into_iter()
+        .map(|r| CertificateRow {
+            id: r.id,
+            name: r.name,
+            kind: r.kind,
+            cert_type_id: r.cert_type_id,
+            cert_type_name: r
+                .cert_types
+                .map(|c| c.name)
+                .unwrap_or_else(|| "—".to_string()),
+            provider_id: r.provider_id,
+            provider_name: r
+                .providers
+                .map(|p| p.name)
+                .or_else(|| r.proposed_provider.clone())
+                .unwrap_or_else(|| "—".to_string()),
+            level: r.level,
+            validity_months: r.validity_months,
+            url: r.url,
+            course_id: r.course_id,
+            course_name: r.granting.map(|g| g.name),
+            catalogue_status: r.catalogue_status.unwrap_or(CatalogueStatus::Approved),
+            proposed_provider: r.proposed_provider,
+            proposal_reason: r.proposal_reason,
+        })
+        .collect())
+}
+
+pub(crate) fn map_courses(rows: Vec<RawCourse>) -> Result<Vec<CourseRow>, AppError> {
+    Ok(rows
+        .into_iter()
+        .map(|r| CourseRow {
+            id: r.id,
+            name: r.name,
+            provider_id: r.provider_id,
+            provider_name: r
+                .providers
+                .map(|p| p.name)
+                .or(r.proposed_provider)
+                .unwrap_or_else(|| "—".to_string()),
+            prepares_for_id: r.prepares_for_id,
+            prepares_for_name: r.prepares_for.map(|p| p.name),
+            grants_certificate_name: r.grants.map(|g| g.name),
+            refundable: r.refundable,
+            cost: r.cost,
+            cost_currency: Currency::from_db(r.cost_currency.as_deref()),
+            est_hours: r.est_hours,
+            url: r.url,
+            refund_conditions: r.refund_conditions,
+            catalogue_status: r.catalogue_status,
+        })
+        .collect())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn map_import_lookups(
+    members_r: Vec<RawMemberLookup>,
+    teams_r: Vec<RawNamed>,
+    providers_r: Vec<RawNamed>,
+    cert_types_r: Vec<RawNamed>,
+    certs_r: Vec<RawCertLookup>,
+    courses_r: Vec<RawCourseLookup>,
+    records_r: Vec<RawTrainingRecordLookup>,
+    learning_r: Vec<RawLearningLookup>,
+) -> Result<ImportLookups, AppError> {
+    let chosen_course = choose_preparing_courses(&courses_r, &certs_r);
+
+    let granted_by_course: HashMap<&str, &str> = certs_r
+        .iter()
+        .filter_map(|c| c.course_id.as_deref().map(|cid| (cid, c.id.as_str())))
+        .collect();
+
+    let certificates = certs_r
+        .iter()
+        .map(|c| {
+            let course = chosen_course.get(c.id.as_str()).copied();
+            LookupCertificate {
+                id: c.id.clone(),
+                name: c.name.clone(),
+                provider_id: c.provider_id.clone(),
+                cert_type_id: c.cert_type_id.clone(),
+                validity_months: c.validity_months,
+                cost: course.and_then(|co| co.cost),
+                cost_currency: course.and_then(|co| Currency::from_db(co.cost_currency.as_deref())),
+                est_hours: course.and_then(|co| co.est_hours),
+                grants_course_id: c.course_id.clone(),
+            }
+        })
+        .collect();
+
+    let study_courses = courses_r
+        .iter()
+        .map(|c| LookupStudyCourse {
+            id: c.id.clone(),
+            name: c.name.clone(),
+            prepares_for_id: c.prepares_for_id.clone(),
+            grants_id: granted_by_course
+                .get(c.id.as_str())
+                .map(|s| (*s).to_string()),
+            cost: c.cost,
+            cost_currency: Currency::from_db(c.cost_currency.as_deref()),
+            est_hours: c.est_hours,
+        })
+        .collect();
+
+    Ok(ImportLookups {
+        members: members_r
+            .into_iter()
+            .map(|m| LookupMember {
+                id: m.id,
+                email: m.email.to_lowercase(),
+                full_name: m.full_name,
+                team_id: m.team_id,
+                is_active: m.is_active,
+            })
+            .collect(),
+        teams: teams_r
+            .into_iter()
+            .map(|t| LookupNamed {
+                id: t.id,
+                name: t.name,
+            })
+            .collect(),
+        providers: providers_r
+            .into_iter()
+            .map(|p| LookupNamed {
+                id: p.id,
+                name: p.name,
+            })
+            .collect(),
+        cert_types: cert_types_r
+            .into_iter()
+            .map(|ct| LookupNamed {
+                id: ct.id,
+                name: ct.name,
+            })
+            .collect(),
+        certificates,
+        study_courses,
+        records: records_r
+            .into_iter()
+            .map(|r| ExistingRecord {
+                id: r.id,
+                member_id: r.member_id,
+                certificate_id: r.certificate_id,
+                course_id: r.course_id,
+                status: r.status,
+                progress: r.progress,
+                planned_exam_date: r.planned_exam_date,
+                issued_date: r.issued_date,
+                certificate_url: r.certificate_url,
+                via_company: r.via_company,
+                refund_status: r.refund_status,
+                notes: r.notes,
+            })
+            .collect(),
+        learning_items: learning_r
+            .into_iter()
+            .map(|li| ExistingLearningItem {
+                id: li.id,
+                member_id: li.member_id,
+                course_id: li.course_id,
+                target_certificate_id: li.target_certificate_id,
+                status: li.status,
+                progress: li.progress,
+                planned_date: li.planned_date,
+                finished_date: li.finished_date,
+                notes: li.notes,
+            })
+            .collect(),
+    })
 }
 
 #[async_trait]
@@ -888,59 +1170,7 @@ impl DataGateway for HttpSupabaseGateway {
                 ],
             )
             .await?;
-
-        let mut out = Vec::with_capacity(rows.len());
-        for r in rows {
-            let (Some(id), Some(member_id), Some(certificate_id), Some(status)) =
-                (r.id, r.member_id, r.certificate_id, r.status)
-            else {
-                continue;
-            };
-            let certificate_kind = r.certificate_kind.ok_or_else(|| {
-                AppError::internal(
-                    "broken_view_join",
-                    "Could not export the data. Try again.",
-                    Some("certificate_kind missing in v_training_records".to_string()),
-                )
-            })?;
-            out.push(RecordRow {
-                id,
-                member_id,
-                member_code: r.member_code.unwrap_or_default(),
-                member_name: r.member_name.unwrap_or_default(),
-                member_email: r.member_email.unwrap_or_default(),
-                team_id: r.team_id,
-                team_name: r.team_name,
-                certificate_id,
-                certificate_name: r.certificate_name.unwrap_or_default(),
-                certificate_kind,
-                course_id: r.course_id,
-                course_name: r.course_name,
-                cert_type_name: r.cert_type_name,
-                provider_name: r.provider_name,
-                validity_months: r.validity_months,
-                cost: r.cost,
-                cost_currency: Currency::from_db(r.cost_currency.as_deref()),
-                est_hours: r.est_hours,
-                status,
-                progress: r.progress.unwrap_or(0),
-                planned_exam_date: r.planned_exam_date,
-                issued_date: r.issued_date,
-                certificate_url: r.certificate_url,
-                has_evidence: r.evidence_path.is_some(),
-                via_company: r.via_company.unwrap_or(false),
-                refund_status: r.refund_status.unwrap_or(RefundStatus::NA),
-                notes: r.notes,
-                expiry_date: r.expiry_date,
-                days_to_expiry: r.days_to_expiry,
-                expiry_status: r.expiry_status,
-                approval: r.approval,
-                approval_note: r.approval_note,
-                certificate_catalogue_status: r.certificate_catalogue_status,
-                renewed: r.renewed.unwrap_or(false),
-            });
-        }
-        Ok(out)
+        map_records(rows)
     }
 
     async fn list_member_careers(
@@ -961,22 +1191,7 @@ impl DataGateway for HttpSupabaseGateway {
                 ],
             )
             .await?;
-
-        let mut map = HashMap::with_capacity(rows.len());
-        for row in rows {
-            if let Some(member_id) = row.member_id {
-                map.insert(
-                    member_id,
-                    MemberCareer {
-                        career_role_id: row.career_role_id,
-                        career_role_name: row.career_role_name,
-                        career_start: row.career_start,
-                        yoe_years: row.yoe_years,
-                    },
-                );
-            }
-        }
-        Ok(map)
+        map_careers(rows)
     }
 
     async fn list_learning_items(&self, user: &CurrentUser) -> Result<Vec<LearningRow>, AppError> {
@@ -989,37 +1204,7 @@ impl DataGateway for HttpSupabaseGateway {
                 &[("select", SELECT), ("order", "created_at.desc,id.asc")],
             )
             .await?;
-
-        let mut out = Vec::with_capacity(rows.len());
-        for row in rows {
-            let (Some(id), Some(member_id), Some(status)) = (row.id, row.member_id, row.status)
-            else {
-                continue;
-            };
-            let is_self_study = row.is_self_study.unwrap_or(row.course_id.is_none());
-            out.push(LearningRow {
-                id,
-                member_id,
-                member_code: row.member_code.unwrap_or_default(),
-                member_name: row.member_name.unwrap_or_default(),
-                member_email: row.member_email.unwrap_or_default(),
-                team_id: row.team_id,
-                team_name: row.team_name,
-                course_id: row.course_id,
-                course_name: row.course_name,
-                provider_name: row.provider_name,
-                course_catalogue_status: row.course_catalogue_status,
-                target_certificate_id: row.target_certificate_id,
-                target_certificate_name: row.target_certificate_name,
-                status,
-                progress: row.progress.unwrap_or(0),
-                planned_date: row.planned_date,
-                finished_date: row.finished_date,
-                notes: row.notes,
-                is_self_study,
-            });
-        }
-        Ok(out)
+        map_learning(rows)
     }
 
     async fn list_certificates(&self, user: &CurrentUser) -> Result<Vec<CertificateRow>, AppError> {
@@ -1032,34 +1217,7 @@ impl DataGateway for HttpSupabaseGateway {
                 &[("select", SELECT), ("order", "name.asc,id.asc")],
             )
             .await?;
-
-        Ok(rows
-            .into_iter()
-            .map(|r| CertificateRow {
-                id: r.id,
-                name: r.name,
-                kind: r.kind,
-                cert_type_id: r.cert_type_id,
-                cert_type_name: r
-                    .cert_types
-                    .map(|c| c.name)
-                    .unwrap_or_else(|| "—".to_string()),
-                provider_id: r.provider_id,
-                provider_name: r
-                    .providers
-                    .map(|p| p.name)
-                    .or_else(|| r.proposed_provider.clone())
-                    .unwrap_or_else(|| "—".to_string()),
-                level: r.level,
-                validity_months: r.validity_months,
-                url: r.url,
-                course_id: r.course_id,
-                course_name: r.granting.map(|g| g.name),
-                catalogue_status: r.catalogue_status.unwrap_or(CatalogueStatus::Approved),
-                proposed_provider: r.proposed_provider,
-                proposal_reason: r.proposal_reason,
-            })
-            .collect())
+        map_certificates(rows)
     }
 
     async fn list_courses(&self, user: &CurrentUser) -> Result<Vec<CourseRow>, AppError> {
@@ -1072,30 +1230,7 @@ impl DataGateway for HttpSupabaseGateway {
                 &[("select", SELECT), ("order", "name.asc,id.asc")],
             )
             .await?;
-
-        Ok(rows
-            .into_iter()
-            .map(|r| CourseRow {
-                id: r.id,
-                name: r.name,
-                provider_id: r.provider_id,
-                provider_name: r
-                    .providers
-                    .map(|p| p.name)
-                    .or(r.proposed_provider)
-                    .unwrap_or_else(|| "—".to_string()),
-                prepares_for_id: r.prepares_for_id,
-                prepares_for_name: r.prepares_for.map(|p| p.name),
-                grants_certificate_name: r.grants.map(|g| g.name),
-                refundable: r.refundable,
-                cost: r.cost,
-                cost_currency: Currency::from_db(r.cost_currency.as_deref()),
-                est_hours: r.est_hours,
-                url: r.url,
-                refund_conditions: r.refund_conditions,
-                catalogue_status: r.catalogue_status,
-            })
-            .collect())
+        map_courses(rows)
     }
 
     async fn load_import_lookups(&self, user: &CurrentUser) -> Result<ImportLookups, AppError> {
@@ -1171,114 +1306,16 @@ impl DataGateway for HttpSupabaseGateway {
                 ]
             )
         )?;
-
-        let chosen_course = choose_preparing_courses(&courses_r, &certs_r);
-
-        let granted_by_course: HashMap<&str, &str> = certs_r
-            .iter()
-            .filter_map(|c| c.course_id.as_deref().map(|cid| (cid, c.id.as_str())))
-            .collect();
-
-        let certificates = certs_r
-            .iter()
-            .map(|c| {
-                let course = chosen_course.get(c.id.as_str()).copied();
-                LookupCertificate {
-                    id: c.id.clone(),
-                    name: c.name.clone(),
-                    provider_id: c.provider_id.clone(),
-                    cert_type_id: c.cert_type_id.clone(),
-                    validity_months: c.validity_months,
-                    cost: course.and_then(|co| co.cost),
-                    cost_currency: course
-                        .and_then(|co| Currency::from_db(co.cost_currency.as_deref())),
-                    est_hours: course.and_then(|co| co.est_hours),
-                    grants_course_id: c.course_id.clone(),
-                }
-            })
-            .collect();
-
-        let study_courses = courses_r
-            .iter()
-            .map(|c| LookupStudyCourse {
-                id: c.id.clone(),
-                name: c.name.clone(),
-                prepares_for_id: c.prepares_for_id.clone(),
-                grants_id: granted_by_course
-                    .get(c.id.as_str())
-                    .map(|s| (*s).to_string()),
-                cost: c.cost,
-                cost_currency: Currency::from_db(c.cost_currency.as_deref()),
-                est_hours: c.est_hours,
-            })
-            .collect();
-
-        Ok(ImportLookups {
-            members: members_r
-                .into_iter()
-                .map(|m| LookupMember {
-                    id: m.id,
-                    email: m.email.to_lowercase(),
-                    full_name: m.full_name,
-                    team_id: m.team_id,
-                    is_active: m.is_active,
-                })
-                .collect(),
-            teams: teams_r
-                .into_iter()
-                .map(|t| LookupNamed {
-                    id: t.id,
-                    name: t.name,
-                })
-                .collect(),
-            providers: providers_r
-                .into_iter()
-                .map(|p| LookupNamed {
-                    id: p.id,
-                    name: p.name,
-                })
-                .collect(),
-            cert_types: cert_types_r
-                .into_iter()
-                .map(|ct| LookupNamed {
-                    id: ct.id,
-                    name: ct.name,
-                })
-                .collect(),
-            certificates,
-            study_courses,
-            records: records_r
-                .into_iter()
-                .map(|r| ExistingRecord {
-                    id: r.id,
-                    member_id: r.member_id,
-                    certificate_id: r.certificate_id,
-                    course_id: r.course_id,
-                    status: r.status,
-                    progress: r.progress,
-                    planned_exam_date: r.planned_exam_date,
-                    issued_date: r.issued_date,
-                    certificate_url: r.certificate_url,
-                    via_company: r.via_company,
-                    refund_status: r.refund_status,
-                    notes: r.notes,
-                })
-                .collect(),
-            learning_items: learning_r
-                .into_iter()
-                .map(|li| ExistingLearningItem {
-                    id: li.id,
-                    member_id: li.member_id,
-                    course_id: li.course_id,
-                    target_certificate_id: li.target_certificate_id,
-                    status: li.status,
-                    progress: li.progress,
-                    planned_date: li.planned_date,
-                    finished_date: li.finished_date,
-                    notes: li.notes,
-                })
-                .collect(),
-        })
+        map_import_lookups(
+            members_r,
+            teams_r,
+            providers_r,
+            cert_types_r,
+            certs_r,
+            courses_r,
+            records_r,
+            learning_r,
+        )
     }
 
     async fn create_import_batch(

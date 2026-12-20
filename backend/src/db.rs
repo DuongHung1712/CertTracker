@@ -62,7 +62,7 @@ pub struct Db {
     statement_timeout_ms: u64,
 }
 
-fn db_err(code: &'static str, e: &sqlx::Error) -> AppError {
+pub(crate) fn db_err(code: &'static str, e: &sqlx::Error) -> AppError {
     // Code only: sqlx messages can echo SQL or values.
     let detail = match e {
         sqlx::Error::Database(d) => d.code().map(|c| format!("sqlstate {c}")),
