@@ -99,6 +99,12 @@ impl AppState {
             tracing::warn!("jwks_warm_failed");
         }
         let data: Arc<dyn DataGateway> = Arc::new(PgGateway::new(db, verifier));
+        if config.supabase_url.is_none() || config.supabase_anon_key.is_none() {
+            tracing::warn!(
+                code = "storage_not_configured",
+                "evidence links will answer 404"
+            );
+        }
         let storage: Arc<dyn StorageGateway> =
             Arc::new(SupabaseStorage::new(http.clone(), &config));
         let ai_gateway_factory: Arc<dyn AiGatewayFactory> =

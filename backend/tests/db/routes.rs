@@ -259,6 +259,7 @@ async fn import_parse_creates_batch_as_admin() {
 
 #[tokio::test]
 async fn record_evidence_of_other_member_is_404() {
+    let _lock = db_write_lock().await;
     let pool = admin_pool().await;
     let (app, storage) = app().await;
     let record_id: String = sqlx::query_scalar(
@@ -268,20 +269,50 @@ async fn record_evidence_of_other_member_is_404() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    let resp = app
-        .oneshot(get(
-            &format!("/api/records/{record_id}/evidence"),
-            &sign_for(MEMBER_USER),
-        ))
+    let original: Option<String> =
+        sqlx::query_scalar("select evidence_path from public.training_records where id = $1::uuid")
+            .bind(&record_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    // The seed has no evidence paths, and a null path is a 404 on its own: give the row a valid
+    // path so that only RLS can hide it from the member.
+    let path = format!("{OTHER_MEMBER_ID}/{record_id}/1700000000000.pdf");
+    let set =
+        sqlx::query("update public.training_records set evidence_path = $1 where id = $2::uuid")
+            .bind(&path)
+            .bind(&record_id)
+            .execute(&pool)
+            .await;
+
+    let uri = format!("/api/records/{record_id}/evidence");
+    let denied = app
+        .clone()
+        .oneshot(get(&uri, &sign_for(MEMBER_USER)))
         .await
         .unwrap();
-    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-    assert_eq!(text(resp).await, "Evidence not found.");
-    assert_eq!(
-        storage.0.load(Ordering::SeqCst),
-        0,
-        "must not sign anything"
-    );
+    let denied_status = denied.status();
+    let denied_body = text(denied).await;
+    let calls_after_denied = storage.0.load(Ordering::SeqCst);
+    // Positive control: the admin sees the same row, so the 404 above is RLS and not the data.
+    let allowed = app.oneshot(get(&uri, &sign_for(ADMIN_USER))).await.unwrap();
+    let allowed_status = allowed.status();
+    let calls_after_allowed = storage.0.load(Ordering::SeqCst);
+
+    let restored =
+        sqlx::query("update public.training_records set evidence_path = $1 where id = $2::uuid")
+            .bind(&original)
+            .bind(&record_id)
+            .execute(&pool)
+            .await;
+    restored.unwrap();
+    set.unwrap();
+
+    assert_eq!(denied_status, StatusCode::NOT_FOUND);
+    assert_eq!(denied_body, "Evidence not found.");
+    assert_eq!(calls_after_denied, 0, "must not sign anything");
+    assert_eq!(allowed_status, StatusCode::TEMPORARY_REDIRECT);
+    assert_eq!(calls_after_allowed, 1);
 }
 
 #[tokio::test]
