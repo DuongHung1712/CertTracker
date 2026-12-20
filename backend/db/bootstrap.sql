@@ -105,3 +105,14 @@ alter default privileges for role certtracker_owner in schema public
   grant usage, select on sequences to anon, authenticated, service_role;
 alter default privileges for role certtracker_owner in schema public
   grant execute on functions to anon, authenticated, service_role;
+
+-- Supabase puts `extensions` on every role's search_path; pgTAP/citext/pgcrypto rely on it.
+select format('alter database %I set search_path = "$user", public, extensions', current_database()) \gexec
+
+-- Supabase API roles can use the storage tables; policies on storage.objects do the filtering.
+grant select, insert, update, delete on storage.objects, storage.buckets to anon, authenticated, service_role;
+
+-- Migrations add tables to this publication when it exists; owned by certtracker_owner so they may.
+grant create on database certtracker to certtracker_owner;
+select 'create publication supabase_realtime' where not exists (select from pg_publication where pubname = 'supabase_realtime') \gexec
+alter publication supabase_realtime owner to certtracker_owner;

@@ -13,4 +13,4 @@ URLs (local-dev passwords, override with `DB_API_PASSWORD` / `DB_OWNER_PASSWORD`
 - API: `postgres://certtracker_api:certtracker_api@127.0.0.1:54329/certtracker`
 - Owner: `postgres://certtracker_owner:certtracker_owner@127.0.0.1:54329/certtracker`
 
-pgTAP: `docker compose -f backend/db/compose.yml exec db pg_prove` (added in a later task).
+pgTAP: `docker compose -f backend/db/compose.yml exec db pg_prove` (or backend/db/test.sh).
