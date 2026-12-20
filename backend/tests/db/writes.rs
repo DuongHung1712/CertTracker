@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use certtracker_backend::clients::supabase::{
+use certtracker_backend::clients::data::{
     AiClaimRefusal, AiClaimResult, AiUsageFinish, DataGateway, NewImportBatch, NewImportRow,
 };
 use certtracker_backend::domain::import::{PlannedAction, RawImportRow};
@@ -46,30 +46,34 @@ async fn import_batch_round_trip() {
         .unwrap();
     let rows: Vec<NewImportRow> = (1..=3).map(|n| row(&id, n)).collect();
     let inserted = gw.insert_import_rows(&admin, &rows).await;
-    let seen: i64 =
-        sqlx::query_scalar("select count(*) from public.import_rows where batch_id = $1::uuid")
-            .bind(&id)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let seen = sqlx::query_scalar::<_, i64>(
+        "select count(*) from public.import_rows where batch_id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_one(&pool)
+    .await;
     // Cleanup is the method under test; it deletes the batch (rows cascade), or discards it.
     let cleaned = gw.cleanup_import_batch(&admin, &id).await;
-    let status: Option<String> =
-        sqlx::query_scalar("select status::text from public.import_batches where id = $1::uuid")
-            .bind(&id)
-            .fetch_optional(&pool)
-            .await
-            .unwrap();
-    sqlx::query("delete from public.import_batches where id = $1::uuid")
+    let status = sqlx::query_scalar::<_, String>(
+        "select status::text from public.import_batches where id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_optional(&pool)
+    .await;
+    // Ground-truth cleanup runs before any unwrap or assert, so a failure cannot leak the batch.
+    let removed = sqlx::query("delete from public.import_batches where id = $1::uuid")
         .bind(&id)
         .execute(&pool)
-        .await
-        .unwrap();
+        .await;
 
+    removed.unwrap();
     inserted.unwrap();
     cleaned.unwrap();
-    assert_eq!(seen, 3);
-    assert!(matches!(status.as_deref(), None | Some("discarded")));
+    assert_eq!(seen.unwrap(), 3);
+    assert!(matches!(
+        status.unwrap().as_deref(),
+        None | Some("discarded")
+    ));
 }
 
 #[tokio::test]
@@ -106,11 +110,12 @@ async fn ai_claim_and_finish() {
                 .bind(limit)
                 .execute(&pool)
                 .await
-                .unwrap();
+                .map(|_| ())
         }
     };
 
-    set(true, 1).await;
+    // Every step keeps its Result: the flag is restored below before anything can panic.
+    let enabled = set(true, 1).await;
     let claimed = gw.claim_ai_call("certificate-reader", &code).await;
     let limited = gw.claim_ai_call("certificate-reader", &code).await;
     let usage_id = match &claimed {
@@ -133,22 +138,24 @@ async fn ai_claim_and_finish() {
         None => None,
     };
     type UsageRow = (String, Option<i32>, Option<i32>, Option<i64>);
-    let usage: Vec<UsageRow> = sqlx::query_as(
+    let usage: Result<Vec<UsageRow>, sqlx::Error> = sqlx::query_as(
         "select outcome, input_tokens, output_tokens, cost_micro_usd from public.ai_usage where member_code = $1",
     )
     .bind(&code)
     .fetch_all(&pool)
-    .await
-    .unwrap();
-    set(false, 1).await;
+    .await;
+    let disabled_set = set(false, 1).await;
     let disabled = gw.claim_ai_call("certificate-reader", &code).await;
-    set(orig_enabled, orig_limit).await;
-    sqlx::query("delete from public.ai_usage where member_code = $1")
+    let restored = set(orig_enabled, orig_limit).await;
+    let cleaned = sqlx::query("delete from public.ai_usage where member_code = $1")
         .bind(&code)
         .execute(&pool)
-        .await
-        .unwrap();
+        .await;
 
+    restored.unwrap();
+    cleaned.unwrap();
+    enabled.unwrap();
+    disabled_set.unwrap();
     assert!(usage_id.is_some(), "claim failed: {claimed:?}");
     finished.unwrap().unwrap();
     assert_eq!(
@@ -157,7 +164,10 @@ async fn ai_claim_and_finish() {
             reason: AiClaimRefusal::DailyLimit
         }
     );
-    assert_eq!(usage, vec![("ok".into(), Some(11), Some(22), Some(33))]);
+    assert_eq!(
+        usage.unwrap(),
+        vec![("ok".into(), Some(11), Some(22), Some(33))]
+    );
     assert_eq!(
         disabled.unwrap(),
         AiClaimResult::Refused {
