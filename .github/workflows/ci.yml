@@ -86,8 +86,8 @@ jobs:
         id: sqlx-cache
         with:
           path: |
-            ~/.cargo/bin
-            ~/.cargo/registry
+            ~/.cargo/bin/sqlx
+            ~/.cargo/bin/cargo-sqlx
           key: sqlx-cli-0.8-${{ runner.os }}
       - name: Install sqlx-cli
         run: |
@@ -102,6 +102,15 @@ jobs:
           path: backend/target
           key: backend-target-${{ runner.os }}-${{ hashFiles('backend/Cargo.lock') }}
           restore-keys: backend-target-${{ runner.os }}-
+      - name: Backend format check
+        working-directory: backend
+        run: cargo fmt --check
+      - name: Backend clippy
+        working-directory: backend
+        run: cargo clippy --all-targets --features db-tests -- -D warnings
+      - name: Backend unit tests
+        working-directory: backend
+        run: cargo test
       - name: Backend tests against the self-hosted database
         working-directory: backend
         env:
