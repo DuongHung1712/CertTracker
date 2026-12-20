@@ -8,6 +8,7 @@ use crate::db::{DbConfig, DEFAULT_DB_POOL_SIZE, DEFAULT_DB_STATEMENT_TIMEOUT_MS}
 use url::Url;
 
 pub const DEFAULT_BE_PORT: u16 = 3001;
+pub const DEFAULT_JWT_AUDIENCE: &str = "authenticated";
 pub const DEFAULT_DEEPSEEK_BASE_URL: &str = "https://api.deepseek.com";
 pub const DEFAULT_DEEPSEEK_MODEL: &str = "deepseek-flash";
 pub const DEFAULT_AI_CONFIDENCE_THRESHOLD: f64 = 0.6;
@@ -22,6 +23,14 @@ pub enum ConfigError {
     Invalid { name: &'static str, reason: String },
 }
 
+/// Where session JWTs are verified: asymmetric keys published at `jwks_url`.
+#[derive(Clone, Debug)]
+pub struct JwtConfig {
+    pub jwks_url: String,
+    pub audience: String,
+    pub issuer: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct Config {
     pub be_port: u16,
@@ -30,6 +39,8 @@ pub struct Config {
     pub supabase_service_role_key: Option<String>,
     /// `None` while the data gateway is not Postgres (DATABASE_URL unset).
     pub database: Option<DbConfig>,
+    /// Required whenever `database` is set (the Postgres gateway verifies tokens locally).
+    pub jwt: Option<JwtConfig>,
     pub cron_secret: Option<String>,
     pub app_url: Option<String>,
     pub is_production: bool,
@@ -62,6 +73,7 @@ impl fmt::Debug for Config {
                     .map(|_| "[REDACTED]"),
             )
             .field("database", &self.database)
+            .field("jwt", &self.jwt)
             .field(
                 "cron_secret",
                 &self.cron_secret.as_ref().map(|_| "[REDACTED]"),
@@ -170,6 +182,28 @@ impl Config {
             });
         }
 
+        let jwt = match non_empty("JWT_JWKS_URL") {
+            Some(raw) => {
+                let invalid = |reason: &str| ConfigError::Invalid {
+                    name: "JWT_JWKS_URL",
+                    reason: reason.to_string(),
+                };
+                let jwks_url = normalize_http_url(&raw)
+                    .ok_or_else(|| invalid("must be a valid http:// or https:// URL"))?;
+                if is_production && !jwks_url.starts_with("https://") {
+                    return Err(invalid("must use https:// in production"));
+                }
+                Some(JwtConfig {
+                    jwks_url,
+                    audience: non_empty("JWT_AUDIENCE")
+                        .unwrap_or_else(|| DEFAULT_JWT_AUDIENCE.to_string()),
+                    issuer: non_empty("JWT_ISSUER"),
+                })
+            }
+            None if database.is_some() => return Err(ConfigError::Missing("JWT_JWKS_URL")),
+            None => None,
+        };
+
         let cors_origins = match non_empty("CORS_ORIGINS") {
             Some(raw) => raw
                 .split(',')
@@ -234,6 +268,7 @@ impl Config {
             supabase_anon_key,
             supabase_service_role_key,
             database,
+            jwt,
             cron_secret,
             app_url,
             is_production,
@@ -417,12 +452,54 @@ mod tests {
             "DATABASE_URL".to_string(),
             "postgres://u:hunter2@127.0.0.1:5432/d".to_string(),
         );
+        assert!(matches!(
+            Config::from_map(&env),
+            Err(ConfigError::Missing("JWT_JWKS_URL"))
+        ));
+        env.insert(
+            "JWT_JWKS_URL".to_string(),
+            "http://127.0.0.1:54321/auth/v1/.well-known/jwks.json".to_string(),
+        );
         let cfg = Config::from_map(&env).unwrap();
         let db = cfg.database.as_ref().unwrap();
         assert_eq!((db.pool_size, db.statement_timeout_ms), (10, 10_000));
         assert!(!format!("{cfg:?}").contains("hunter2"));
         env.insert("DB_POOL_SIZE".to_string(), "0".to_string());
         assert!(Config::from_map(&env).is_err());
+    }
+
+    #[test]
+    fn jwt_config_defaults_and_https_in_production() {
+        let mut env = base_env();
+        assert!(Config::from_map(&env).unwrap().jwt.is_none());
+        env.insert(
+            "JWT_JWKS_URL".to_string(),
+            "http://127.0.0.1:1/j".to_string(),
+        );
+        let jwt = Config::from_map(&env).unwrap().jwt.unwrap();
+        assert_eq!((jwt.audience.as_str(), jwt.issuer), ("authenticated", None));
+        env.insert("JWT_ISSUER".to_string(), "https://x/auth/v1".to_string());
+        env.insert("APP_ENV".to_string(), "production".to_string());
+        assert!(matches!(
+            Config::from_map(&env),
+            Err(ConfigError::Invalid {
+                name: "JWT_JWKS_URL",
+                ..
+            })
+        ));
+        env.insert(
+            "JWT_JWKS_URL".to_string(),
+            "https://a.example.com/j".to_string(),
+        );
+        assert_eq!(
+            Config::from_map(&env)
+                .unwrap()
+                .jwt
+                .unwrap()
+                .issuer
+                .as_deref(),
+            Some("https://x/auth/v1")
+        );
     }
 
     #[test]
