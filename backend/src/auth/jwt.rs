@@ -27,6 +27,7 @@ pub struct JwksVerifier {
     last_fetch: Mutex<Option<Instant>>,
     audience: String,
     issuer: Option<String>,
+    refresh_interval: Duration,
 }
 
 impl JwksVerifier {
@@ -69,6 +70,7 @@ impl JwksVerifier {
             last_fetch: Mutex::new(None),
             audience: cfg.audience.clone(),
             issuer: cfg.issuer.clone(),
+            refresh_interval: REFRESH_INTERVAL,
         }
     }
 
@@ -83,6 +85,7 @@ impl JwksVerifier {
         }
         let mut v = jsonwebtoken::Validation::new(alg);
         v.leeway = 0;
+        v.validate_nbf = true;
         v.set_audience(&[&self.audience]);
         v.set_required_spec_claims(&["exp", "aud", "sub"]);
         if let Some(iss) = &self.issuer {
@@ -105,12 +108,16 @@ impl JwksVerifier {
         if let Some(k) = self.keys.read().await.get(kid) {
             return Some(k.clone());
         }
-        if last.is_some_and(|t| t.elapsed() < REFRESH_INTERVAL) {
+        if last.is_some_and(|t| t.elapsed() < self.refresh_interval) {
             return None;
         }
         *last = Some(Instant::now());
         let set = (self.fetch)().await?;
         let parsed = parse_keys(&set);
+        // An empty or unusable set keeps the previous keys; the attempt still counts toward the window.
+        if parsed.is_empty() {
+            return None;
+        }
         let found = parsed.get(kid).cloned();
         *self.keys.write().await = parsed;
         found
@@ -270,5 +277,49 @@ mod tests {
         // A known kid is found after the first refresh without another fetch.
         assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
         assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn rejects_wrong_issuer() {
+        let mut c = claims();
+        c["iss"] = json!("https://other.example");
+        let token = sign(&c, "k1");
+        let mut with_iss = cfg();
+        with_iss.issuer = Some("https://auth.example".into());
+        let v = JwksVerifier::with_static_keys(jwks(), &with_iss);
+        assert!(v.verify(&token).await.is_none());
+        c["iss"] = json!("https://auth.example");
+        assert!(v.verify(&sign(&c, "k1")).await.is_some());
+    }
+
+    #[tokio::test]
+    async fn rejects_not_yet_valid() {
+        let mut c = claims();
+        c["nbf"] = json!(now() + 600);
+        assert!(verifier().verify(&sign(&c, "k1")).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn empty_refresh_keeps_previous_keys() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let counter = count.clone();
+        let mut v = JwksVerifier::with_fetcher(
+            &cfg(),
+            Box::new(move || {
+                let first = counter.fetch_add(1, Ordering::SeqCst) == 0;
+                Box::pin(async move {
+                    Some(if first {
+                        jwks()
+                    } else {
+                        serde_json::from_value(json!({"keys": []})).unwrap()
+                    })
+                })
+            }),
+        );
+        v.refresh_interval = Duration::ZERO;
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
+        assert!(v.verify(&sign(&claims(), "other")).await.is_none());
+        assert_eq!(count.load(Ordering::SeqCst), 2);
+        assert!(v.verify(&sign(&claims(), "k1")).await.is_some());
     }
 }
