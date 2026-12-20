@@ -80,7 +80,10 @@ impl Db {
             .await
             .map_err(|e| db_err("db_connect_failed", &e))?;
         let (bypass, inherits): (bool, bool) = sqlx::query_as(
-            "select rolsuper or rolbypassrls, rolinherit from pg_roles where rolname = current_user",
+            "select rolsuper or rolbypassrls, \
+                    rolinherit or exists (select 1 from pg_auth_members \
+                        where member = current_user::regrole and inherit_option) \
+             from pg_roles where rolname = current_user",
         )
         .fetch_one(&pool)
         .await

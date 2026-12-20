@@ -118,6 +118,30 @@ async fn refuses_role_that_inherits() {
 }
 
 #[tokio::test]
+async fn refuses_role_with_inheriting_grant() {
+    let admin = sqlx::PgPool::connect(&admin_url()).await.unwrap();
+    let _ = sqlx::query("drop role if exists tmp_grant_inheriting_api")
+        .execute(&admin)
+        .await;
+    for sql in [
+        "create role tmp_grant_inheriting_api login password 'x' noinherit nobypassrls",
+        "grant authenticated to tmp_grant_inheriting_api with inherit true",
+    ] {
+        sqlx::query(sql).execute(&admin).await.unwrap();
+    }
+    let url = database_url().replace(
+        "certtracker_api:certtracker_api",
+        "tmp_grant_inheriting_api:x",
+    );
+    let res = Db::connect(&config(url, 1, 1000)).await;
+    sqlx::query("drop role tmp_grant_inheriting_api")
+        .execute(&admin)
+        .await
+        .unwrap();
+    assert_eq!(res.err().expect("must refuse").code(), "db_role_inherits");
+}
+
+#[tokio::test]
 async fn statement_timeout_applies() {
     let db = test_db_with(2, 100).await;
     let mut tx = db.begin_as(DbRole::Anon, None).await.unwrap();
