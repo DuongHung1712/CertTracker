@@ -52,7 +52,10 @@ impl fmt::Debug for Config {
             .field("supabase_anon_key", &"[REDACTED]")
             .field(
                 "supabase_service_role_key",
-                &self.supabase_service_role_key.as_ref().map(|_| "[REDACTED]"),
+                &self
+                    .supabase_service_role_key
+                    .as_ref()
+                    .map(|_| "[REDACTED]"),
             )
             .field(
                 "cron_secret",
@@ -125,22 +128,38 @@ impl Config {
 
         let supabase_service_role_key = non_empty("SUPABASE_SERVICE_ROLE_KEY");
         let cron_secret = non_empty("CRON_SECRET");
-        let app_url = non_empty("APP_URL").and_then(|v| normalize_http_url(&v));
+        let app_url = non_empty("APP_URL").and_then(|v| normalize_app_url(&v));
 
-        let is_production = non_empty("APP_ENV").as_deref() == Some("production")
-            || non_empty("NODE_ENV").as_deref() == Some("production");
+        // Fail closed: an unset or misspelled APP_ENV must never silently become "development".
+        let is_production = match non_empty("APP_ENV").as_deref() {
+            Some("production") => true,
+            Some("development") => false,
+            Some(other) => {
+                return Err(ConfigError::Invalid {
+                    name: "APP_ENV",
+                    reason: format!("expected 'development' or 'production', got '{other}'"),
+                })
+            }
+            None => return Err(ConfigError::Missing("APP_ENV")),
+        };
+        if !is_production && non_empty("NODE_ENV").as_deref() == Some("production") {
+            return Err(ConfigError::Invalid {
+                name: "APP_ENV",
+                reason: "APP_ENV=development conflicts with NODE_ENV=production".to_string(),
+            });
+        }
 
         let cors_origins = match non_empty("CORS_ORIGINS") {
             Some(raw) => raw
                 .split(',')
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(str::to_string)
-                .collect(),
+                .map(parse_cors_origin)
+                .collect::<Result<Vec<_>, _>>()?,
             None if !is_production => {
                 let mut defaults = Vec::new();
-                if let Some(ref url) = app_url {
-                    defaults.push(url.clone());
+                if let Some(origin) = app_url.as_deref().and_then(origin_of) {
+                    defaults.push(origin);
                 }
                 for origin in [
                     "http://localhost:3000",
@@ -154,8 +173,15 @@ impl Config {
                 }
                 defaults
             }
-            None => app_url.clone().into_iter().collect(),
+            None => app_url.as_deref().and_then(origin_of).into_iter().collect(),
         };
+        if is_production && cors_origins.iter().any(|o| is_local_origin(o)) {
+            return Err(ConfigError::Invalid {
+                name: "CORS_ORIGINS",
+                reason: "a localhost origin is not allowed in production (check APP_URL and CORS_ORIGINS)"
+                    .to_string(),
+            });
+        }
 
         let ai_transport = non_empty("AI_TRANSPORT");
         let deepseek_api_key = non_empty("DEEPSEEK_API_KEY");
@@ -227,6 +253,61 @@ pub fn normalize_http_url(raw: &str) -> Option<String> {
     Some(trimmed.trim_end_matches('/').to_string())
 }
 
+/// Mirrors `src/features/notifications/app-url.ts`: https only (http for localhost / 127.0.0.1),
+/// credentials, query and fragment dropped, trailing slashes stripped.
+pub fn normalize_app_url(raw: &str) -> Option<String> {
+    let parsed = Url::parse(raw.trim()).ok()?;
+    let host = parsed.host_str()?;
+    let allowed = parsed.scheme() == "https"
+        || (parsed.scheme() == "http" && matches!(host, "localhost" | "127.0.0.1"));
+    if !allowed {
+        return None;
+    }
+    let origin = parsed.origin().ascii_serialization();
+    Some(
+        format!("{origin}{}", parsed.path())
+            .trim_end_matches('/')
+            .to_string(),
+    )
+}
+
+/// A CORS entry must be a bare http(s) origin: no `*`, path, query, fragment or credentials.
+fn parse_cors_origin(raw: &str) -> Result<String, ConfigError> {
+    let invalid = |reason: &str| ConfigError::Invalid {
+        name: "CORS_ORIGINS",
+        reason: format!("'{raw}' {reason}"),
+    };
+    let url = Url::parse(raw).map_err(|_| invalid("is not a valid origin"))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(invalid("must be an http:// or https:// origin"));
+    }
+    if !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+        || url.path() != "/"
+        || raw.ends_with("//")
+    {
+        return Err(invalid(
+            "must be a bare origin without path, query or credentials",
+        ));
+    }
+    Ok(url.origin().ascii_serialization())
+}
+
+fn is_local_origin(origin: &str) -> bool {
+    Url::parse(origin).is_ok_and(|u| {
+        matches!(
+            u.host_str(),
+            Some("localhost" | "127.0.0.1" | "[::1]" | "::1")
+        ) || u.host_str().is_some_and(|h| h.ends_with(".localhost"))
+    })
+}
+
+fn origin_of(app_url: &str) -> Option<String> {
+    Some(Url::parse(app_url).ok()?.origin().ascii_serialization())
+}
+
 fn parse_unit_interval(raw: Option<&str>, fallback: f64) -> f64 {
     match raw.and_then(|s| s.parse::<f64>().ok()) {
         Some(v) if v.is_finite() && (0.0..=1.0).contains(&v) => v,
@@ -247,6 +328,7 @@ mod tests {
 
     fn base_env() -> HashMap<String, String> {
         HashMap::from([
+            ("APP_ENV".to_string(), "development".to_string()),
             (
                 "NEXT_PUBLIC_SUPABASE_URL".to_string(),
                 "https://example.supabase.co/".to_string(),
@@ -308,5 +390,108 @@ mod tests {
         assert!((cfg.ai_confidence_threshold - 0.6).abs() < f64::EPSILON);
         assert!((cfg.ai_price_input_per_m - 0.30).abs() < f64::EPSILON);
         assert!((cfg.ai_price_output_per_m - 1.20).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn app_env_is_required_and_validated() {
+        let mut env = base_env();
+        env.remove("APP_ENV");
+        assert!(matches!(
+            Config::from_map(&env),
+            Err(ConfigError::Missing("APP_ENV"))
+        ));
+        env.insert("APP_ENV".to_string(), "prod".to_string());
+        assert!(Config::from_map(&env).is_err());
+        env.insert("APP_ENV".to_string(), "development".to_string());
+        env.insert("NODE_ENV".to_string(), "production".to_string());
+        assert!(Config::from_map(&env).is_err());
+        env.insert("APP_ENV".to_string(), "production".to_string());
+        assert!(Config::from_map(&env).unwrap().is_production);
+    }
+
+    #[test]
+    fn production_cors_has_no_localhost_defaults() {
+        let mut env = base_env();
+        env.insert("APP_ENV".to_string(), "production".to_string());
+        assert!(Config::from_map(&env).unwrap().cors_origins.is_empty());
+        env.insert(
+            "APP_URL".to_string(),
+            "https://app.example.com/x".to_string(),
+        );
+        assert_eq!(
+            Config::from_map(&env).unwrap().cors_origins,
+            vec!["https://app.example.com".to_string()]
+        );
+    }
+
+    #[test]
+    fn production_refuses_localhost_origins() {
+        let mut env = base_env();
+        env.insert("APP_ENV".to_string(), "production".to_string());
+        env.insert("APP_URL".to_string(), "http://localhost:3000".to_string());
+        assert!(matches!(
+            Config::from_map(&env),
+            Err(ConfigError::Invalid {
+                name: "CORS_ORIGINS",
+                ..
+            })
+        ));
+        env.remove("APP_URL");
+        env.insert(
+            "CORS_ORIGINS".to_string(),
+            "https://a.example.com,http://127.0.0.1:3000".to_string(),
+        );
+        assert!(Config::from_map(&env).is_err());
+    }
+
+    #[test]
+    fn cors_origins_are_validated_not_panicked_on() {
+        let mut env = base_env();
+        for bad in [
+            "*",
+            "https://a.example.com/path",
+            "ftp://a.example.com",
+            "not a url",
+            "https://u:p@a.example.com",
+            "https://a.example.com?x=1",
+        ] {
+            env.insert("CORS_ORIGINS".to_string(), bad.to_string());
+            assert!(
+                matches!(
+                    Config::from_map(&env),
+                    Err(ConfigError::Invalid {
+                        name: "CORS_ORIGINS",
+                        ..
+                    })
+                ),
+                "{bad}"
+            );
+        }
+        env.insert(
+            "CORS_ORIGINS".to_string(),
+            "https://a.example.com/, http://localhost:3000".to_string(),
+        );
+        assert_eq!(
+            Config::from_map(&env).unwrap().cors_origins,
+            vec![
+                "https://a.example.com".to_string(),
+                "http://localhost:3000".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn app_url_matches_ts_normalisation() {
+        assert_eq!(
+            normalize_app_url("https://user:pw@app.example.com/base/?q=1#f"),
+            Some("https://app.example.com/base".to_string())
+        );
+        assert_eq!(
+            normalize_app_url("http://localhost:3000/"),
+            Some("http://localhost:3000".to_string())
+        );
+        assert_eq!(normalize_app_url("http://app.example.com"), None);
+        assert_eq!(normalize_app_url("javascript:alert(1)"), None);
+        assert_eq!(normalize_app_url("app.example.com"), None);
     }
 }

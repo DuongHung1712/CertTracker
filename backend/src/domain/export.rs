@@ -17,11 +17,7 @@ const CATALOGUE_NAME_COLUMN_WIDTH: f64 = 32.0;
 const CATALOGUE_DEFAULT_COLUMN_WIDTH: f64 = 18.0;
 
 fn export_write_error(err: impl std::fmt::Display) -> AppError {
-    AppError::internal(
-        "export_failed",
-        EXPORT_ERROR_MESSAGE,
-        Some(err.to_string()),
-    )
+    AppError::internal("export_failed", EXPORT_ERROR_MESSAGE, Some(err.to_string()))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,18 +250,25 @@ const EXPORT_COLUMN_WIDTHS: [f64; 28] = [
 
 fn approval_cell(row: &RecordRow) -> Option<String> {
     if row.status == RecordStatus::Done {
-        Some(row.approval.unwrap_or(ApprovalState::Approved).label().to_string())
+        Some(
+            row.approval
+                .unwrap_or(ApprovalState::Approved)
+                .label()
+                .to_string(),
+        )
     } else {
         None
     }
 }
 
 fn item_type_label(row: &ExportRow) -> &'static str {
-    let resolved = row.item_type.unwrap_or(if row.record.status == RecordStatus::Done {
-        ExportItemType::Certificate
-    } else {
-        ExportItemType::Learning
-    });
+    let resolved = row
+        .item_type
+        .unwrap_or(if row.record.status == RecordStatus::Done {
+            ExportItemType::Certificate
+        } else {
+            ExportItemType::Learning
+        });
     match resolved {
         ExportItemType::Learning => "Learning",
         ExportItemType::Certificate => "Certificate",
@@ -319,7 +322,9 @@ pub fn records_to_csv(rows: &[ExportRow]) -> String {
 pub fn records_to_xlsx(rows: &[ExportRow]) -> Result<Vec<u8>, AppError> {
     let mut workbook = Workbook::new();
     let worksheet = workbook.add_worksheet();
-    worksheet.set_name("Certificates").map_err(export_write_error)?;
+    worksheet
+        .set_name("Certificates")
+        .map_err(export_write_error)?;
 
     let date_format = Format::new().set_num_format("dd/mm/yyyy");
     let percent_format = Format::new().set_num_format("0%");
@@ -330,8 +335,12 @@ pub fn records_to_xlsx(rows: &[ExportRow]) -> Result<Vec<u8>, AppError> {
         .enumerate()
     {
         let c = col_idx as u16;
-        worksheet.write_string(0, c, *header).map_err(export_write_error)?;
-        worksheet.set_column_width(c, *width).map_err(export_write_error)?;
+        worksheet
+            .write_string(0, c, *header)
+            .map_err(export_write_error)?;
+        worksheet
+            .set_column_width(c, *width)
+            .map_err(export_write_error)?;
     }
 
     for (idx, row) in rows.iter().enumerate() {
@@ -358,7 +367,13 @@ pub fn records_to_xlsx(rows: &[ExportRow]) -> Result<Vec<u8>, AppError> {
         worksheet
             .write_number_with_format(r_idx, 17, f64::from(r.progress) / 100.0, &percent_format)
             .map_err(export_write_error)?;
-        write_opt_date(worksheet, r_idx, 18, r.planned_exam_date.as_deref(), &date_format)?;
+        write_opt_date(
+            worksheet,
+            r_idx,
+            18,
+            r.planned_exam_date.as_deref(),
+            &date_format,
+        )?;
         write_opt_date(worksheet, r_idx, 19, r.issued_date.as_deref(), &date_format)?;
         write_opt_date(worksheet, r_idx, 20, r.expiry_date.as_deref(), &date_format)?;
         write_opt_num(worksheet, r_idx, 21, r.days_to_expiry.map(f64::from))?;
@@ -369,7 +384,12 @@ pub fn records_to_xlsx(rows: &[ExportRow]) -> Result<Vec<u8>, AppError> {
             Some(expiry_status_label(r.expiry_status.as_deref())),
         )?;
         write_opt_str(worksheet, r_idx, 23, r.certificate_url.as_deref())?;
-        write_opt_str(worksheet, r_idx, 24, Some(if r.via_company { "Yes" } else { "No" }))?;
+        write_opt_str(
+            worksheet,
+            r_idx,
+            24,
+            Some(if r.via_company { "Yes" } else { "No" }),
+        )?;
         write_opt_str(worksheet, r_idx, 25, Some(r.refund_status.label()))?;
         write_opt_str(worksheet, r_idx, 26, r.notes.as_deref())?;
         write_opt_str(worksheet, r_idx, 27, Some(item_type_label(row)))?;
@@ -378,7 +398,7 @@ pub fn records_to_xlsx(rows: &[ExportRow]) -> Result<Vec<u8>, AppError> {
     workbook.save_to_buffer().map_err(export_write_error)
 }
 
-pub const CERTIFICATE_HEADERS: [&str; 9] = [
+pub const CERTIFICATE_HEADERS: [&str; 8] = [
     "Name",
     "Kind",
     "Certificate type",
@@ -387,13 +407,11 @@ pub const CERTIFICATE_HEADERS: [&str; 9] = [
     "Validity (months)",
     "Link",
     "Granting course",
-    "Prepared by",
 ];
 
-pub const COURSE_HEADERS: [&str; 10] = [
+pub const COURSE_HEADERS: [&str; 9] = [
     "Name",
     "Provider",
-    "Prepares for",
     "Grants",
     "Cost",
     "Currency",
@@ -403,23 +421,10 @@ pub const COURSE_HEADERS: [&str; 10] = [
     "Link",
 ];
 
-pub fn certificate_export_rows(
-    certificates: &[CertificateRow],
-    courses: &[CourseRow],
-) -> Vec<Vec<CsvCell>> {
+pub fn certificate_export_rows(certificates: &[CertificateRow]) -> Vec<Vec<CsvCell>> {
     certificates
         .iter()
         .map(|c| {
-            let prepared_by: Vec<&str> = courses
-                .iter()
-                .filter(|course| course.prepares_for_id.as_deref() == Some(c.id.as_str()))
-                .map(|course| course.name.as_str())
-                .collect();
-            let prepared_by_cell = if prepared_by.is_empty() {
-                None
-            } else {
-                Some(prepared_by.join("; "))
-            };
             let validity = if c.kind == CertificateKind::Exam {
                 c.validity_months
             } else {
@@ -434,7 +439,6 @@ pub fn certificate_export_rows(
                 CsvCell::from(validity),
                 CsvCell::from(c.url.clone()),
                 CsvCell::from(c.course_name.clone()),
-                CsvCell::from(prepared_by_cell),
             ]
         })
         .collect()
@@ -447,7 +451,6 @@ pub fn course_export_rows(courses: &[CourseRow]) -> Vec<Vec<CsvCell>> {
             vec![
                 CsvCell::from(c.name.as_str()),
                 CsvCell::from(c.provider_name.as_str()),
-                CsvCell::from(c.prepares_for_name.clone()),
                 CsvCell::from(c.grants_certificate_name.clone()),
                 CsvCell::from(c.cost),
                 CsvCell::from(c.cost_currency.map(|cur| cur.as_str().to_string())),
@@ -464,8 +467,9 @@ pub fn course_export_rows(courses: &[CourseRow]) -> Vec<Vec<CsvCell>> {
         .collect()
 }
 
-pub fn catalogue_to_csv(certificates: &[CertificateRow], courses: &[CourseRow]) -> String {
-    let rows = certificate_export_rows(certificates, courses);
+/// CSV holds the Certificates list only (same as the TS export).
+pub fn catalogue_to_csv(certificates: &[CertificateRow]) -> String {
+    let rows = certificate_export_rows(certificates);
     to_csv(&CERTIFICATE_HEADERS, &rows)
 }
 
@@ -479,7 +483,7 @@ pub fn catalogue_to_xlsx(
         &mut workbook,
         "Certificates",
         &CERTIFICATE_HEADERS,
-        &certificate_export_rows(certificates, courses),
+        &certificate_export_rows(certificates),
     )?;
     write_csv_sheet(
         &mut workbook,
@@ -573,14 +577,20 @@ mod tests {
 
     #[test]
     fn csv_injection_guard_prefixes_dangerous_strings_but_not_numbers() {
-        assert_eq!(escape_csv_cell(&CsvCell::from("=SUM(A1:A2)")), "'=SUM(A1:A2)");
+        assert_eq!(
+            escape_csv_cell(&CsvCell::from("=SUM(A1:A2)")),
+            "'=SUM(A1:A2)"
+        );
         assert_eq!(escape_csv_cell(&CsvCell::from("+cmd")), "'+cmd");
         assert_eq!(escape_csv_cell(&CsvCell::from("-1+1")), "'-1+1");
         assert_eq!(escape_csv_cell(&CsvCell::from("@evil")), "'@evil");
         assert_eq!(escape_csv_cell(&CsvCell::from("\tcell")), "'\tcell");
         assert_eq!(escape_csv_cell(&CsvCell::from("\rcell")), "\"'\rcell\"");
         assert_eq!(escape_csv_cell(&CsvCell::Number(-42.0)), "-42");
-        assert_eq!(escape_csv_cell(&CsvCell::from("a, \"b\"")), "\"a, \"\"b\"\"\"");
+        assert_eq!(
+            escape_csv_cell(&CsvCell::from("a, \"b\"")),
+            "\"a, \"\"b\"\"\""
+        );
     }
 
     #[test]
@@ -659,5 +669,45 @@ mod tests {
         };
         let cat_bytes = catalogue_to_xlsx(&[cert], &[]).unwrap();
         assert_eq!(&cat_bytes[0..4], b"PK\x03\x04");
+    }
+
+    #[test]
+    fn catalogue_csv_matches_ts_columns_and_kind_labels() {
+        let mk = |kind, validity| CertificateRow {
+            id: "c".into(),
+            name: "AWS SAA".into(),
+            kind,
+            cert_type_id: None,
+            cert_type_name: "Cloud".into(),
+            provider_id: None,
+            provider_name: "AWS".into(),
+            level: Some("Associate".into()),
+            validity_months: validity,
+            url: Some("https://x.test".into()),
+            course_id: None,
+            course_name: None,
+            catalogue_status: CatalogueStatus::Approved,
+            proposed_provider: None,
+            proposal_reason: None,
+        };
+        let csv = catalogue_to_csv(&[
+            mk(CertificateKind::Exam, Some(36)),
+            mk(CertificateKind::Completion, Some(12)),
+        ]);
+        let lines: Vec<&str> = csv.trim_start_matches('\u{FEFF}').lines().collect();
+        assert_eq!(
+            lines[0],
+            "Name,Kind,Certificate type,Provider,Level,Validity (months),Link,Granting course"
+        );
+        assert_eq!(
+            lines[1],
+            "AWS SAA,Certificate,Cloud,AWS,Associate,36,https://x.test,"
+        );
+        assert_eq!(
+            lines[2],
+            "AWS SAA,Course completion,Cloud,AWS,Associate,,https://x.test,"
+        );
+        assert_eq!(COURSE_HEADERS.len(), 9);
+        assert!(!COURSE_HEADERS.contains(&"Prepares for"));
     }
 }

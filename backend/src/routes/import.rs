@@ -30,7 +30,14 @@ pub async fn parse_import(
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, AppError> {
-    let uploaded = read_multipart_file(&headers, &mut multipart, MAX_IMPORT_BYTES, TOO_LARGE_MSG).await?;
+    let uploaded =
+        read_multipart_file(&headers, &mut multipart, MAX_IMPORT_BYTES, TOO_LARGE_MSG).await?;
+    if uploaded.file_name.is_none() {
+        return Err(AppError::bad_request(
+            "missing_file",
+            "Choose a file first.",
+        ));
+    }
     let file_name = uploaded
         .file_name
         .as_deref()

@@ -17,6 +17,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .json()
         .init();
 
+    // The default hook prints the panic payload, which can contain user data: log the location only.
+    std::panic::set_hook(Box::new(|info| {
+        let location = info.location().map(|l| l.to_string()).unwrap_or_default();
+        tracing::error!(%location, "panic");
+    }));
+
     let config = Config::from_env()?;
     let port = config.be_port;
     let state = AppState::live(config)?;

@@ -85,22 +85,12 @@ impl AiGatewayFactory for LiveAiGatewayFactory {
             Some(other) => Err(AiConfigError::Invalid(format!(
                 "unknown AI_TRANSPORT: {other}"
             ))),
-            None => {
-                if let Some(ref key) = config.deepseek_api_key {
-                    Ok(Box::new(DeepSeekAiGateway::new(
-                        self.http.clone(),
-                        key.clone(),
-                        config.deepseek_base_url.clone(),
-                        config.deepseek_model.clone(),
-                    )))
-                } else if !config.is_production {
-                    Ok(Box::new(FakeAiGateway))
-                } else {
-                    Err(AiConfigError::Invalid(
-                        "DEEPSEEK_API_KEY is not configured in production".to_string(),
-                    ))
-                }
-            }
+            // Same as src/lib/ai/gateway.ts: an unset transport is fake in dev, a config error in production
+            // (a DEEPSEEK_API_KEY alone never switches the provider on).
+            None if config.is_production => Err(AiConfigError::Invalid(
+                "AI_TRANSPORT is not set".to_string(),
+            )),
+            None => Ok(Box::new(FakeAiGateway)),
         }
     }
 }
@@ -246,7 +236,11 @@ impl DeepSeekAiGateway {
                 let certificate_id = opt_guid(obj.get("certificateId"));
                 read_conf("certificateId", certificate_id.is_some(), &mut confidence);
                 let certificate_name = opt_string(obj.get("certificateName"));
-                read_conf("certificateName", certificate_name.is_some(), &mut confidence);
+                read_conf(
+                    "certificateName",
+                    certificate_name.is_some(),
+                    &mut confidence,
+                );
                 let provider = opt_string(obj.get("provider"));
                 read_conf("provider", provider.is_some(), &mut confidence);
                 let issued_date = opt_iso_date(obj.get("issuedDate"));

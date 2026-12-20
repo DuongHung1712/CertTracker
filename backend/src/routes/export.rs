@@ -9,6 +9,7 @@ use crate::domain::export::{
     catalogue_to_csv, catalogue_to_xlsx, learning_export_rows, records_to_csv, records_to_xlsx,
     with_career_columns, CSV_CONTENT_TYPE, XLSX_CONTENT_TYPE,
 };
+use crate::domain::models::CatalogueStatus;
 use crate::error::AppError;
 use crate::middleware::auth::{AdminUser, AuthUser};
 use crate::routes::with_private_no_store;
@@ -57,10 +58,7 @@ impl FromRequestParts<AppState> for ValidatedFormat {
         match found.as_deref() {
             Some("csv") => Ok(Self(ExportFormat::Csv)),
             Some("xlsx") => Ok(Self(ExportFormat::Xlsx)),
-            _ => Err(AppError::bad_request(
-                "invalid_format",
-                "Invalid format. Choose csv or xlsx.",
-            )),
+            _ => Err(AppError::bad_request("invalid_format", "Invalid format.")),
         }
     }
 }
@@ -81,7 +79,10 @@ fn file_download_response(
     let mut resp = with_private_no_store((StatusCode::OK, bytes).into_response());
     let headers = resp.headers_mut();
     headers.insert(CONTENT_DISPOSITION, disposition);
-    headers.insert(CONTENT_TYPE, HeaderValue::from_static(format.content_type()));
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static(format.content_type()),
+    );
     Ok(resp)
 }
 
@@ -120,9 +121,18 @@ pub async fn export_catalogue(
         state.supabase.list_certificates(jwt),
         state.supabase.list_courses(jwt),
     )?;
+    // Only approved entries are exported (TS: catalogueStatus === "approved").
+    let certificates: Vec<_> = certificates
+        .into_iter()
+        .filter(|c| c.catalogue_status == CatalogueStatus::Approved)
+        .collect();
+    let courses: Vec<_> = courses
+        .into_iter()
+        .filter(|c| c.catalogue_status == CatalogueStatus::Approved)
+        .collect();
 
     let body = match format {
-        ExportFormat::Csv => catalogue_to_csv(&certificates, &courses).into_bytes(),
+        ExportFormat::Csv => catalogue_to_csv(&certificates).into_bytes(),
         ExportFormat::Xlsx => catalogue_to_xlsx(&certificates, &courses)?,
     };
 

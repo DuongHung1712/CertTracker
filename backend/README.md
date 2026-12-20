@@ -27,10 +27,10 @@ The service loads `.env.local`, `.env`, `../.env.local`, and `../.env` on startu
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes | — | Supabase anon key for caller-JWT RLS queries |
 | `SUPABASE_SERVICE_ROLE_KEY` | Runtime (AI/Cron) | — | Service-role key for AI usage RPCs and cron jobs |
 | `CRON_SECRET` | Runtime (Cron) | — | Bearer secret (>= 16 chars) for cron endpoints |
-| `APP_URL` | No | — | Public base URL used for links in emails and default CORS |
-| `APP_ENV` / `NODE_ENV` | No | — | Set to `production` to disallow `fake`/`console` transports |
-| `CORS_ORIGINS` | No | Localhost dev origins | Comma-separated allowed CORS origins |
-| `AI_TRANSPORT` | No | `fake` (dev) / `deepseek` | `fake` (refused in production) or `deepseek` |
+| `APP_URL` | No | — | Base URL for links in emails and default CORS. Same rules as the TS app: `https` only (`http` for `localhost`/`127.0.0.1`); credentials, query and fragment are dropped, otherwise ignored |
+| `APP_ENV` | **Yes** | — | `development` or `production`; the service refuses to start without it (fail closed). `production` disallows `fake`/`console` transports and localhost CORS defaults. `NODE_ENV=production` together with `APP_ENV=development` is rejected. For local `cargo run` put `APP_ENV=development` in `.env.local` |
+| `CORS_ORIGINS` | No | Localhost dev origins (development only; production defaults to `APP_URL`) | Comma-separated allowed CORS origins |
+| `AI_TRANSPORT` | Production | `fake` (dev only) | `fake` (refused in production) or `deepseek`. Unset is `fake` in development and a config error in production; `DEEPSEEK_API_KEY` alone never enables DeepSeek |
 | `DEEPSEEK_API_KEY` | Runtime (`deepseek`) | — | DeepSeek API key |
 | `DEEPSEEK_BASE_URL` | No | `https://api.deepseek.com` | DeepSeek API base URL |
 | `DEEPSEEK_MODEL` | No | `deepseek-flash` | Model name for certificate reading |
@@ -121,7 +121,7 @@ curl -i -H "Authorization: Bearer <JWT>" \
   "http://127.0.0.1:3001/api/records/<GUID>/evidence"
 ```
 
-### Skill Evidence (JSON Metadata + Optional Signed URL)
+### Skill Evidence (307 Signed Redirect)
 
 ```bash
 curl -s -H "Authorization: Bearer <JWT>" \
@@ -130,12 +130,29 @@ curl -s -H "Authorization: Bearer <JWT>" \
 
 ### Cron Jobs (Dry Run)
 
-Both `POST` and `GET` (Vercel Cron parity) are supported:
+`GET` only, like the TS routes (Vercel Cron issues GET); other methods return 405:
 
 ```bash
-curl -s -X POST -H "Authorization: Bearer <CRON_SECRET>" \
+curl -s -H "Authorization: Bearer <CRON_SECRET>" \
   "http://127.0.0.1:3001/api/cron/expiry-alerts?dryRun=1"
 
-curl -s -X POST -H "Authorization: Bearer <CRON_SECRET>" \
+curl -s -H "Authorization: Bearer <CRON_SECRET>" \
   "http://127.0.0.1:3001/api/cron/monthly-report?dryRun=1"
 ```
+
+## Error response shapes (parity with the TS routes)
+
+| Routes | Error body |
+| --- | --- |
+| `/api/import/parse`, `/api/records/ai-read` | JSON `{ "error": "<message>" }` |
+| `/api/export/*` | plain text (`Not signed in.`, `Only admins can export the catalogue.`, `Invalid format.`, `Could not export the data. Try again.`) |
+| `/api/records/{id}/evidence`, `/api/skills/{id}/evidence` | plain text `Evidence not found.` with 404 for every failure (no session, bad id, hidden row, foreign path, storage error) |
+| `/api/cron/*` | JSON `{ "error": "cron-not-configured" \| "unauthorized" \| "unknown-parameter" \| "email-not-configured" \| "internal" }` |
+| `/api/health` | `{ "ok": false, "error": { code, message } }` |
+
+A handler panic becomes a 500 in the same shape; the panic payload is never logged (only its source location).
+PostgREST failures are logged as HTTP status + error `code` only, never message/details.
+
+## Known gaps
+
+- PDF certificates are not rendered for `/api/records/ai-read` (TS uses `unpdf`, at most 3 pages at 1600px). The route answers 422 `That PDF could not be read.` without using a daily AI call. A PDF rasteriser decision is needed before Rust can serve this route.

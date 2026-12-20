@@ -24,7 +24,10 @@ pub fn today_vn(now: DateTime<Utc>) -> String {
 /// Formats an ISO date (`YYYY-MM-DD`) as `dd/mm/yyyy`.
 pub fn format_date_vn(iso: &str) -> Result<String, AppError> {
     let date = parse_strict_iso_date(iso).ok_or_else(|| {
-        AppError::bad_request("invalid_date", format!("Expected YYYY-MM-DD, got \"{iso}\""))
+        AppError::bad_request(
+            "invalid_date",
+            format!("Expected YYYY-MM-DD, got \"{iso}\""),
+        )
     })?;
     Ok(date.format("%d/%m/%Y").to_string())
 }
@@ -223,9 +226,10 @@ pub fn fold_text(text: &str) -> String {
     folded
 }
 
-/// Validates any 8-4-4-4-12 GUID (including CertTracker's non-RFC4122 seed GUIDs).
+/// Validates any hyphenated 8-4-4-4-12 GUID (including CertTracker's non-RFC4122 seed GUIDs);
+/// the simple, braced and `urn:` forms the uuid crate also parses are refused.
 pub fn is_valid_guid(raw: &str) -> bool {
-    Uuid::parse_str(raw).is_ok()
+    raw.len() == 36 && Uuid::parse_str(raw).is_ok()
 }
 
 #[cfg(test)]
@@ -273,7 +277,10 @@ mod tests {
 
     #[test]
     fn fold_text_handles_vietnamese_diacritics_and_d() {
-        assert_eq!(fold_text("  Đăng   ký   chứng   chỉ  Đà Nẵng "), "dang ky chung chi da nang");
+        assert_eq!(
+            fold_text("  Đăng   ký   chứng   chỉ  Đà Nẵng "),
+            "dang ky chung chi da nang"
+        );
         assert_eq!(fold_text("Họ và tên"), "ho va ten");
     }
 

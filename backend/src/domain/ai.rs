@@ -203,47 +203,54 @@ pub fn apply_suggestion(
     threshold: f64,
     today_vn: &str,
 ) -> CertificateSuggestion {
-    let is_sure = |field: &str| -> bool {
-        confidence.get(field).copied().unwrap_or(0.0) >= threshold
-    };
+    let is_sure =
+        |field: &str| -> bool { confidence.get(field).copied().unwrap_or(0.0) >= threshold };
 
     let mut ai_fields: Vec<String> = Vec::new();
 
-    let (raw_kind, raw_cert_id, date_field, raw_date, raw_url, raw_valid_until, raw_name, raw_provider) =
-        match result {
-            ExtractResult::Exam {
-                certificate_id,
-                certificate_name,
-                provider,
-                issued_date,
-                valid_until,
-                verify_url,
-            } => (
-                CertificateKind::Exam,
-                certificate_id.as_deref(),
-                "issuedDate",
-                issued_date.as_deref(),
-                verify_url.as_deref(),
-                valid_until.as_deref(),
-                certificate_name.as_deref(),
-                provider.as_deref(),
-            ),
-            ExtractResult::Completion {
-                certificate_id,
-                course_name,
-                provider,
-                completed_date,
-            } => (
-                CertificateKind::Completion,
-                certificate_id.as_deref(),
-                "completedDate",
-                completed_date.as_deref(),
-                None,
-                None,
-                course_name.as_deref(),
-                provider.as_deref(),
-            ),
-        };
+    let (
+        raw_kind,
+        raw_cert_id,
+        date_field,
+        raw_date,
+        raw_url,
+        raw_valid_until,
+        raw_name,
+        raw_provider,
+    ) = match result {
+        ExtractResult::Exam {
+            certificate_id,
+            certificate_name,
+            provider,
+            issued_date,
+            valid_until,
+            verify_url,
+        } => (
+            CertificateKind::Exam,
+            certificate_id.as_deref(),
+            "issuedDate",
+            issued_date.as_deref(),
+            verify_url.as_deref(),
+            valid_until.as_deref(),
+            certificate_name.as_deref(),
+            provider.as_deref(),
+        ),
+        ExtractResult::Completion {
+            certificate_id,
+            course_name,
+            provider,
+            completed_date,
+        } => (
+            CertificateKind::Completion,
+            certificate_id.as_deref(),
+            "completedDate",
+            completed_date.as_deref(),
+            None,
+            None,
+            course_name.as_deref(),
+            provider.as_deref(),
+        ),
+    };
 
     let matched = raw_cert_id
         .filter(|_| is_sure("certificateId"))

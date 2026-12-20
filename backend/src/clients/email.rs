@@ -78,9 +78,10 @@ fn build_resend_sender(
     http: &reqwest::Client,
     config: &Config,
 ) -> Result<Box<dyn EmailSender>, EmailConfigError> {
-    let api_key = config.resend_api_key.as_deref().ok_or_else(|| {
-        EmailConfigError::Invalid("RESEND_API_KEY is not configured".to_string())
-    })?;
+    let api_key = config
+        .resend_api_key
+        .as_deref()
+        .ok_or_else(|| EmailConfigError::Invalid("RESEND_API_KEY is not configured".to_string()))?;
     let from = config
         .email_from
         .as_deref()

@@ -53,6 +53,7 @@ impl PageRenderer for DefaultPageRenderer {
         mime: EvidenceMime,
     ) -> Result<Vec<ImagePage>, AiErrorCode> {
         match mime {
+            // shortcut: PDF certificates are not rendered yet (TS uses unpdf, ≤3 pages, ≤1600px); needs a PDF rasteriser decision before Rust serves /api/records/ai-read. Rust must not serve /api/records/ai-read in production until then.
             EvidenceMime::Pdf => Err(AiErrorCode::Unreadable),
             EvidenceMime::Png | EvidenceMime::Jpeg | EvidenceMime::Webp => Ok(vec![ImagePage {
                 mime: mime.as_str().to_string(),

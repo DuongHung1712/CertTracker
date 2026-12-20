@@ -1,4 +1,6 @@
+use axum::extract::Request;
 use axum::http::{header, HeaderValue, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
@@ -147,6 +149,7 @@ impl IntoResponse for AppError {
         let status = self.status_code();
         let code = self.code();
 
+        // `source_detail` is built from status codes / PostgREST error codes only (never response bodies).
         if let Self::Internal {
             source_detail: Some(ref detail),
             ..
@@ -172,11 +175,102 @@ impl IntoResponse for AppError {
             error: ErrorBody { code, message },
         };
 
+        let info = ErrorInfo {
+            code,
+            message: message.to_string(),
+        };
         let mut response = (status, Json(body)).into_response();
+        response.extensions_mut().insert(info);
         response.headers_mut().insert(
             header::CACHE_CONTROL,
             HeaderValue::from_static(CACHE_CONTROL_PRIVATE_NO_STORE),
         );
         response
     }
+}
+
+/// Attached to every `AppError` response so a route-group layer can re-render it in the shape the TS route used.
+#[derive(Clone, Debug)]
+pub struct ErrorInfo {
+    pub code: &'static str,
+    pub message: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum ErrorKind {
+    /// `{ "error": "<message>" }` (TS `fail()` in import / ai-read).
+    Json,
+    /// Plain-text body (TS export routes).
+    Text,
+    /// `{ "error": "<kebab-code>" }` (TS notifications handler).
+    Cron,
+}
+
+/// Per-route error rendering; the `Option`s replace the message for that status class like the TS route texts.
+#[derive(Clone, Copy, Debug)]
+pub struct ErrorFormat {
+    pub kind: ErrorKind,
+    pub unauthorized: Option<&'static str>,
+    pub forbidden: Option<&'static str>,
+    pub internal: Option<&'static str>,
+}
+
+const CRON_CODES: [&str; 4] = [
+    "cron-not-configured",
+    "unauthorized",
+    "unknown-parameter",
+    "email-not-configured",
+];
+
+fn render(fmt: ErrorFormat, status: StatusCode, info: &ErrorInfo) -> Response {
+    let override_msg = match status {
+        StatusCode::UNAUTHORIZED => fmt.unauthorized,
+        StatusCode::FORBIDDEN => fmt.forbidden,
+        s if s.is_server_error() => fmt.internal,
+        _ => None,
+    };
+    let message = override_msg.unwrap_or(info.message.as_str());
+    let mut response = match fmt.kind {
+        ErrorKind::Json => (status, Json(serde_json::json!({ "error": message }))).into_response(),
+        ErrorKind::Text => (status, message.to_string()).into_response(),
+        ErrorKind::Cron => {
+            let code = if CRON_CODES.contains(&info.code) {
+                info.code
+            } else {
+                "internal"
+            };
+            (status, Json(serde_json::json!({ "error": code }))).into_response()
+        }
+    };
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(CACHE_CONTROL_PRIVATE_NO_STORE),
+    );
+    response
+}
+
+/// Route-group middleware: rewrites any `AppError` response (extractor rejections and panics included).
+pub async fn render_errors(fmt: ErrorFormat, request: Request, next: Next) -> Response {
+    let response = next.run(request).await;
+    match response.extensions().get::<ErrorInfo>().cloned() {
+        Some(info) => render(fmt, response.status(), &info),
+        // Axum's own rejections (bad multipart body, wrong content type) carry no `ErrorInfo`; TS answers those with
+        // "Invalid request." (400) in the same JSON shape.
+        None if matches!(fmt.kind, ErrorKind::Json)
+            && matches!(response.status().as_u16(), 400 | 415 | 422) =>
+        {
+            let info = ErrorInfo {
+                code: "invalid_request",
+                message: "Invalid request.".to_string(),
+            };
+            render(fmt, StatusCode::BAD_REQUEST, &info)
+        }
+        None => response,
+    }
+}
+
+/// Response for a caught handler panic. The payload may hold user data, so it is never logged.
+pub fn panic_response(_payload: Box<dyn std::any::Any + Send + 'static>) -> Response {
+    tracing::error!("request handler panicked");
+    AppError::internal("panic", "Something went wrong. Try again.", None).into_response()
 }

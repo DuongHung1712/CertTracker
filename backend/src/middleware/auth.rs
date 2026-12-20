@@ -117,7 +117,7 @@ impl FromRequestParts<AppState> for CronGuard {
         match verify_cron_auth(auth_header, state.config.cron_secret.as_deref()) {
             CronAuthStatus::Ok => Ok(CronGuard),
             CronAuthStatus::Misconfigured => Err(AppError::internal(
-                "cron_not_configured",
+                "cron-not-configured",
                 "Cron secret is not configured.",
                 None,
             )),

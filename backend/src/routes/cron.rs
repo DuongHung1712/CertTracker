@@ -66,8 +66,8 @@ fn parse_dry_run_query(raw: Option<&str>) -> Result<bool, AppError> {
     for (key, _) in form_urlencoded::parse(query.as_bytes()) {
         if key != "dryRun" {
             return Err(AppError::bad_request(
-                "unknown_parameter",
-                format!("Unknown query parameter: {key}."),
+                "unknown-parameter",
+                "Unknown query parameter.",
             ));
         }
         dry_run = true;
@@ -179,7 +179,7 @@ async fn run_cron_job(
         .create(&state.config)
         .map_err(|e| {
             AppError::internal(
-                "email_not_configured",
+                "email-not-configured",
                 "Email sender is not configured.",
                 Some(e.to_string()),
             )
@@ -240,5 +240,7 @@ async fn run_cron_job(
         StatusCode::OK
     };
 
-    Ok(with_private_no_store((status, Json(summary)).into_response()))
+    Ok(with_private_no_store(
+        (status, Json(summary)).into_response(),
+    ))
 }

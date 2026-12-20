@@ -87,8 +87,8 @@ pub enum CertificateKind {
 impl CertificateKind {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Exam => "Exam certificate",
-            Self::Completion => "Course certificate",
+            Self::Exam => "Certificate",
+            Self::Completion => "Course completion",
         }
     }
 }
@@ -252,34 +252,6 @@ pub struct CourseRow {
     pub url: Option<String>,
     pub refund_conditions: Option<String>,
     pub catalogue_status: CatalogueStatus,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MemberSkillEvidence {
-    pub member_skill_id: String,
-    pub member_id: String,
-    pub skill_id: String,
-    pub current_level: i32,
-    pub verification_status: VerificationStatus,
-    pub evidence_note: Option<String>,
-    pub linked_certificate_id: Option<String>,
-    pub linked_record_id: Option<String>,
-    pub evidence_url: Option<String>,
-}
-
-/// Raw lookup result returned by `SupabaseGateway::get_skill_evidence` before signing `evidence_path`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SkillEvidenceLookup {
-    pub member_skill_id: String,
-    pub member_id: String,
-    pub skill_id: String,
-    pub current_level: i32,
-    pub verification_status: VerificationStatus,
-    pub evidence_note: Option<String>,
-    pub linked_certificate_id: Option<String>,
-    pub linked_record_id: Option<String>,
-    pub evidence_path: Option<String>,
 }
 
 /// Returns the human-facing label for `v_training_records.expiry_status`.

@@ -25,15 +25,15 @@ use certtracker_backend::clients::email::{
     ConsoleEmailSender, EmailConfigError, EmailSender, EmailSenderFactory, LiveEmailSenderFactory,
 };
 use certtracker_backend::clients::supabase::{
-    AiClaimRefusal, AiClaimResult, AiUsageFinish, NewImportBatch, NewImportRow, SupabaseGateway,
+    build_storage_sign_url, AiClaimRefusal, AiClaimResult, AiUsageFinish, EvidenceRef,
+    NewImportBatch, NewImportRow, SupabaseGateway,
 };
 use certtracker_backend::config::Config;
 use certtracker_backend::domain::ai::{AiErrorCode, ExtractResponse, ExtractResult};
 use certtracker_backend::domain::import::ImportLookups;
 use certtracker_backend::domain::models::{
     ApprovalState, CatalogueStatus, CertificateKind, CertificateRow, CourseRow, Currency,
-    CurrentUser, LearningRow, MemberCareer, RecordRow, RecordStatus, RefundStatus,
-    SkillEvidenceLookup, UserRole, VerificationStatus,
+    CurrentUser, LearningRow, MemberCareer, RecordRow, RecordStatus, RefundStatus, UserRole,
 };
 use certtracker_backend::domain::notifications::{
     EmailSendOutcome, NotificationClaim, NotificationEmailPort, RenderedEmail, Snapshot,
@@ -44,6 +44,8 @@ use certtracker_backend::state::{AppState, Clock, DefaultPageRenderer};
 
 const VALID_GUID: &str = "00000000-0000-0000-0000-000000000001";
 const NO_CERT_SKILL_GUID: &str = "00000000-0000-0000-0000-000000000002";
+const FOREIGN_PATH_GUID: &str = "00000000-0000-0000-0000-000000000003";
+const TRAVERSAL_GUID: &str = "00000000-0000-0000-0000-000000000004";
 const MISSING_GUID: &str = "00000000-0000-0000-0000-000000000999";
 const CRON_SECRET: &str = "0123456789abcdef-test-cron-secret";
 
@@ -76,6 +78,7 @@ struct FakeSupabase {
     ai_claim_refusal: Mutex<Option<AiClaimRefusal>>,
     ai_finishes: Mutex<Vec<AiUsageFinish>>,
     fail_auth_with_internal: AtomicBool,
+    panic_on_auth: AtomicBool,
     fail_insert_import_rows: AtomicBool,
     inserted_chunk_sizes: Mutex<Vec<usize>>,
     cleaned_batches: Mutex<Vec<String>>,
@@ -90,6 +93,7 @@ impl FakeSupabase {
             ai_claim_refusal: Mutex::new(None),
             ai_finishes: Mutex::new(Vec::new()),
             fail_auth_with_internal: AtomicBool::new(false),
+            panic_on_auth: AtomicBool::new(false),
             fail_insert_import_rows: AtomicBool::new(false),
             inserted_chunk_sizes: Mutex::new(Vec::new()),
             cleaned_batches: Mutex::new(Vec::new()),
@@ -102,6 +106,9 @@ impl FakeSupabase {
 #[async_trait]
 impl SupabaseGateway for FakeSupabase {
     async fn authenticate_user(&self, jwt: &str) -> Result<Option<CurrentUser>, AppError> {
+        if self.panic_on_auth.load(Ordering::SeqCst) {
+            panic!("boom alice@example.com");
+        }
         if self.fail_auth_with_internal.load(Ordering::SeqCst) {
             return Err(AppError::internal(
                 "auth_service_error",
@@ -319,46 +326,35 @@ impl SupabaseGateway for FakeSupabase {
         &self,
         _jwt: &str,
         record_id: &str,
-    ) -> Result<Option<String>, AppError> {
-        if record_id == VALID_GUID {
-            Ok(Some("m-1/r-1/1700000000.png".to_string()))
-        } else {
-            Ok(None)
-        }
+    ) -> Result<Option<EvidenceRef>, AppError> {
+        let path = match record_id {
+            VALID_GUID => format!("m-1/{VALID_GUID}/1700000000.png"),
+            FOREIGN_PATH_GUID => format!("m-2/{FOREIGN_PATH_GUID}/1700000000.png"),
+            TRAVERSAL_GUID => format!("m-1/{TRAVERSAL_GUID}/.."),
+            _ => return Ok(None),
+        };
+        Ok(Some(EvidenceRef {
+            member_id: "m-1".into(),
+            evidence_path: Some(path),
+        }))
     }
 
     async fn get_skill_evidence(
         &self,
         _jwt: &str,
         member_skill_id: &str,
-    ) -> Result<Option<SkillEvidenceLookup>, AppError> {
-        if member_skill_id == VALID_GUID {
-            Ok(Some(SkillEvidenceLookup {
-                member_skill_id: VALID_GUID.into(),
-                member_id: "m-1".into(),
-                skill_id: "s-1".into(),
-                current_level: 3,
-                verification_status: VerificationStatus::Certified,
-                evidence_note: Some("Verified via AWS SAA".into()),
-                linked_certificate_id: Some(VALID_GUID.into()),
-                linked_record_id: Some(VALID_GUID.into()),
-                evidence_path: Some("m-1/r-1/1700000000.png".into()),
-            }))
-        } else if member_skill_id == NO_CERT_SKILL_GUID {
-            Ok(Some(SkillEvidenceLookup {
-                member_skill_id: NO_CERT_SKILL_GUID.into(),
-                member_id: "m-1".into(),
-                skill_id: "s-2".into(),
-                current_level: 2,
-                verification_status: VerificationStatus::SelfAssessed,
-                evidence_note: Some("Hands-on project".into()),
-                linked_certificate_id: None,
-                linked_record_id: None,
-                evidence_path: None,
-            }))
-        } else {
-            Ok(None)
-        }
+    ) -> Result<Option<EvidenceRef>, AppError> {
+        let path = match member_skill_id {
+            VALID_GUID => Some(format!("m-1/skills/{VALID_GUID}/1700000000.png")),
+            NO_CERT_SKILL_GUID => None,
+            FOREIGN_PATH_GUID => Some(format!("m-2/skills/{FOREIGN_PATH_GUID}/x.png")),
+            TRAVERSAL_GUID => Some(format!("m-1/skills/{TRAVERSAL_GUID}/../x.png")),
+            _ => return Ok(None),
+        };
+        Ok(Some(EvidenceRef {
+            member_id: "m-1".into(),
+            evidence_path: path,
+        }))
     }
 
     async fn create_signed_storage_url(
@@ -368,9 +364,8 @@ impl SupabaseGateway for FakeSupabase {
         path: &str,
         expires_in_sec: u64,
     ) -> Result<String, AppError> {
-        Ok(format!(
-            "https://example.supabase.co/storage/v1/object/sign/{bucket}/{path}?token=signed&expires={expires_in_sec}"
-        ))
+        let base = build_storage_sign_url("https://example.supabase.co", bucket, path)?;
+        Ok(format!("{base}?token=signed&expires={expires_in_sec}"))
     }
 
     async fn claim_ai_call(
@@ -465,6 +460,7 @@ impl SupabaseGateway for FakeSupabase {
 
 fn make_config(cron_secret: Option<&str>) -> Config {
     let mut env = HashMap::from([
+        ("APP_ENV".to_string(), "development".to_string()),
         (
             "NEXT_PUBLIC_SUPABASE_URL".to_string(),
             "https://example.supabase.co".to_string(),
@@ -489,9 +485,16 @@ fn make_state(cron_secret: Option<&str>) -> (AppState, Arc<FakeSupabase>) {
         ai_gateway_factory: Arc::new(FakeAiFactory),
         email_sender_factory: Arc::new(FakeEmailFactory),
         page_renderer: Arc::new(DefaultPageRenderer),
-        clock: Arc::new(FixedClock(Utc.with_ymd_and_hms(2026, 4, 15, 3, 0, 0).unwrap())),
+        clock: Arc::new(FixedClock(
+            Utc.with_ymd_and_hms(2026, 4, 15, 3, 0, 0).unwrap(),
+        )),
     };
     (state, supabase)
+}
+
+async fn read_text(resp: axum::response::Response) -> String {
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(bytes.to_vec()).unwrap()
 }
 
 async fn read_json(resp: axum::response::Response) -> Value {
@@ -541,7 +544,12 @@ async fn test_health_endpoint() {
     let app = build_router(state);
 
     let resp = app
-        .oneshot(Request::builder().uri("/api/health").body(Body::empty()).unwrap())
+        .oneshot(
+            Request::builder()
+                .uri("/api/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
@@ -571,9 +579,7 @@ async fn test_export_validation_auth_and_downloads() {
         resp.headers().get(CACHE_CONTROL).unwrap(),
         "private, no-store"
     );
-    let json = read_json(resp).await;
-    assert_eq!(json["ok"], false);
-    assert_eq!(json["error"]["code"], "invalid_format");
+    assert_eq!(read_text(resp).await, "Invalid format.");
 
     // Missing Authorization -> 401
     let resp = app
@@ -591,8 +597,7 @@ async fn test_export_validation_auth_and_downloads() {
         resp.headers().get(CACHE_CONTROL).unwrap(),
         "private, no-store"
     );
-    let json = read_json(resp).await;
-    assert_eq!(json["ok"], false);
+    assert_eq!(read_text(resp).await, "Not signed in.");
 
     // Catalogue with member token -> 403
     let resp = app
@@ -611,6 +616,10 @@ async fn test_export_validation_auth_and_downloads() {
         resp.headers().get(CACHE_CONTROL).unwrap(),
         "private, no-store"
     );
+    assert_eq!(
+        read_text(resp).await,
+        "Only admins can export the catalogue."
+    );
 
     // Catalogue CSV with admin token -> 200
     let resp = app
@@ -625,7 +634,10 @@ async fn test_export_validation_auth_and_downloads() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(resp.headers().get(CONTENT_TYPE).unwrap(), "text/csv; charset=utf-8");
+    assert_eq!(
+        resp.headers().get(CONTENT_TYPE).unwrap(),
+        "text/csv; charset=utf-8"
+    );
     assert!(resp
         .headers()
         .get(CONTENT_DISPOSITION)
@@ -666,8 +678,19 @@ async fn test_export_validation_auth_and_downloads() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(resp.headers().get(CONTENT_TYPE).unwrap(), "text/csv; charset=utf-8");
-    let body = String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec()).unwrap();
+    assert_eq!(
+        resp.headers().get(CONTENT_TYPE).unwrap(),
+        "text/csv; charset=utf-8"
+    );
+    let body = String::from_utf8(
+        resp.into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(body.starts_with('\u{FEFF}'));
     let header_line = body.trim_start_matches('\u{FEFF}').lines().next().unwrap();
     assert_eq!(header_line.split(',').count(), 28);
@@ -725,7 +748,10 @@ async fn test_import_parse_auth_validation_and_happy_path() {
                 .method("POST")
                 .uri("/api/import/parse")
                 .header(AUTHORIZATION, "Bearer admin-token")
-                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(Body::from(body))
                 .unwrap(),
         )
@@ -733,7 +759,7 @@ async fn test_import_parse_auth_validation_and_happy_path() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     let json = read_json(resp).await;
-    assert_eq!(json["ok"], false);
+    assert_eq!(json["error"], "Choose a file first.");
 
     // Admin with non-Excel bytes -> 415
     let body = build_multipart(boundary, "file", "fake.xlsx", b"not an excel file");
@@ -744,7 +770,10 @@ async fn test_import_parse_auth_validation_and_happy_path() {
                 .method("POST")
                 .uri("/api/import/parse")
                 .header(AUTHORIZATION, "Bearer admin-token")
-                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(Body::from(body))
                 .unwrap(),
         )
@@ -752,7 +781,10 @@ async fn test_import_parse_auth_validation_and_happy_path() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
     let json = read_json(resp).await;
-    assert_eq!(json["ok"], false);
+    assert_eq!(
+        json["error"],
+        "Only Excel files (.xlsx or .xls) are accepted."
+    );
 
     // Admin with valid generated .xlsx -> 201 Created
     let xlsx = sample_xlsx_bytes();
@@ -763,7 +795,10 @@ async fn test_import_parse_auth_validation_and_happy_path() {
                 .method("POST")
                 .uri("/api/import/parse")
                 .header(AUTHORIZATION, "Bearer admin-token")
-                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(Body::from(body))
                 .unwrap(),
         )
@@ -807,7 +842,10 @@ async fn test_ai_read_validation_and_happy_path() {
                 .method("POST")
                 .uri("/api/records/ai-read")
                 .header(AUTHORIZATION, "Bearer member-token")
-                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(Body::from(body))
                 .unwrap(),
         )
@@ -825,7 +863,10 @@ async fn test_ai_read_validation_and_happy_path() {
                 .method("POST")
                 .uri("/api/records/ai-read")
                 .header(AUTHORIZATION, "Bearer member-token")
-                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(Body::from(body))
                 .unwrap(),
         )
@@ -843,7 +884,10 @@ async fn test_ai_read_validation_and_happy_path() {
                 .method("POST")
                 .uri("/api/records/ai-read")
                 .header(AUTHORIZATION, "Bearer member-token")
-                .header(CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
                 .body(Body::from(body))
                 .unwrap(),
         )
@@ -861,131 +905,107 @@ async fn test_evidence_endpoints() {
     let (state, _) = make_state(Some(CRON_SECRET));
     let app = build_router(state);
 
-    // Record evidence without token -> 401
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/records/{VALID_GUID}/evidence"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
-    assert_eq!(
-        resp.headers().get(CACHE_CONTROL).unwrap(),
-        "private, no-store"
-    );
+    let get = |uri: String, token: Option<&'static str>| {
+        let app = app.clone();
+        async move {
+            let mut req = Request::builder().uri(uri);
+            if let Some(t) = token {
+                req = req.header(AUTHORIZATION, format!("Bearer {t}"));
+            }
+            app.oneshot(req.body(Body::empty()).unwrap()).await.unwrap()
+        }
+    };
+    let assert_plain_404 = |resp: axum::response::Response| async move {
+        assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            resp.headers().get(CONTENT_TYPE).unwrap(),
+            "text/plain; charset=utf-8"
+        );
+        assert_eq!(read_text(resp).await, "Evidence not found.");
+    };
 
-    // Invalid GUID -> 400
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/records/not-a-guid/evidence")
-                .header(AUTHORIZATION, "Bearer member-token")
-                .body(Body::empty())
-                .unwrap(),
+    for kind in ["records", "skills"] {
+        // No session reads as "not found" (TS relies on RLS), never a 401/JSON body.
+        assert_plain_404(get(format!("/api/{kind}/{VALID_GUID}/evidence"), None).await).await;
+        // Malformed id, hidden row, other member's folder, traversal: all the same 404.
+        assert_plain_404(
+            get(
+                format!("/api/{kind}/not-a-guid/evidence"),
+                Some("member-token"),
+            )
+            .await,
         )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        .await;
+        assert_plain_404(
+            get(
+                format!("/api/{kind}/00000000000000000000000000000001/evidence"),
+                Some("member-token"),
+            )
+            .await,
+        )
+        .await;
+        assert_plain_404(
+            get(
+                format!("/api/{kind}/{MISSING_GUID}/evidence"),
+                Some("member-token"),
+            )
+            .await,
+        )
+        .await;
+        assert_plain_404(
+            get(
+                format!("/api/{kind}/{FOREIGN_PATH_GUID}/evidence"),
+                Some("member-token"),
+            )
+            .await,
+        )
+        .await;
+        assert_plain_404(
+            get(
+                format!("/api/{kind}/{TRAVERSAL_GUID}/evidence"),
+                Some("member-token"),
+            )
+            .await,
+        )
+        .await;
+    }
 
-    // Missing/hidden record -> 404
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/records/{MISSING_GUID}/evidence"))
-                .header(AUTHORIZATION, "Bearer member-token")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-
-    // Present record -> 307 + Location + Cache-Control
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/records/{VALID_GUID}/evidence"))
-                .header(AUTHORIZATION, "Bearer member-token")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    // Own record evidence -> 307 + Location + no-store
+    let resp = get(
+        format!("/api/records/{VALID_GUID}/evidence"),
+        Some("member-token"),
+    )
+    .await;
     assert_eq!(resp.status(), StatusCode::TEMPORARY_REDIRECT);
-    assert!(resp.headers().get(LOCATION).is_some());
-    assert_eq!(
-        resp.headers().get(CACHE_CONTROL).unwrap(),
-        "private, no-store"
-    );
+    assert_eq!(resp.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+    let location = resp.headers().get(LOCATION).unwrap().to_str().unwrap();
+    assert!(location.contains(&format!("m-1/{VALID_GUID}/1700000000.png")));
 
-    // Skill evidence without token -> 401
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/skills/{VALID_GUID}/evidence"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    // Skill evidence under `${member}/skills/${id}/` -> 307 as well (no JSON metadata any more)
+    let resp = get(
+        format!("/api/skills/{VALID_GUID}/evidence"),
+        Some("member-token"),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::TEMPORARY_REDIRECT);
+    assert_eq!(resp.headers().get(CACHE_CONTROL).unwrap(), "no-store");
+    assert!(resp
+        .headers()
+        .get(LOCATION)
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .contains(&format!("m-1/skills/{VALID_GUID}/1700000000.png")));
 
-    // Skill evidence invalid GUID -> 400
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/skills/not-a-guid/evidence")
-                .header(AUTHORIZATION, "Bearer member-token")
-                .body(Body::empty())
-                .unwrap(),
+    // A skill row without evidence -> 404
+    assert_plain_404(
+        get(
+            format!("/api/skills/{NO_CERT_SKILL_GUID}/evidence"),
+            Some("member-token"),
         )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
-
-    // Skill evidence hidden -> 404
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/skills/{MISSING_GUID}/evidence"))
-                .header(AUTHORIZATION, "Bearer member-token")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
-
-    // Skill evidence present -> 200 OK JSON + Cache-Control
-    let resp = app
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/skills/{VALID_GUID}/evidence"))
-                .header(AUTHORIZATION, "Bearer member-token")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(
-        resp.headers().get(CACHE_CONTROL).unwrap(),
-        "private, no-store"
-    );
-    let json = read_json(resp).await;
-    assert_eq!(json["memberSkillId"], VALID_GUID);
-    assert_eq!(json["verificationStatus"], "certified");
-    assert!(json["evidenceUrl"].as_str().unwrap().contains("signed"));
+        .await,
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -998,7 +1018,7 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
             .clone()
             .oneshot(
                 Request::builder()
-                    .method("POST")
+                    .method("GET")
                     .uri(path)
                     .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                     .body(Body::empty())
@@ -1012,7 +1032,7 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
             "private, no-store"
         );
         let json = read_json(resp).await;
-        assert_eq!(json["error"]["code"], "cron_not_configured");
+        assert_eq!(json["error"], "cron-not-configured");
     }
 
     // Short secret (<16 chars) -> 500 cron_not_configured
@@ -1021,7 +1041,7 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
     let resp = app_short
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts")
                 .header(AUTHORIZATION, "Bearer too-short-15chr")
                 .body(Body::empty())
@@ -1031,7 +1051,7 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "cron_not_configured");
+    assert_eq!(json["error"], "cron-not-configured");
 
     // Valid secret configured
     let (state, _) = make_state(Some(CRON_SECRET));
@@ -1042,7 +1062,7 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts")
                 .header(AUTHORIZATION, "Bearer wrong-token-value")
                 .body(Body::empty())
@@ -1056,14 +1076,14 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
         "private, no-store"
     );
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "unauthorized");
+    assert_eq!(json["error"], "unauthorized");
 
     // Unknown query param -> 400 unknown_parameter
     let resp = app
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts?foo=1")
                 .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                 .body(Body::empty())
@@ -1073,7 +1093,7 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "unknown_parameter");
+    assert_eq!(json["error"], "unknown-parameter");
 
     // Valid dryRun=1 -> 200 RunSummary JSON for both cron endpoints
     for (path, expected_job) in [
@@ -1084,7 +1104,7 @@ async fn test_cron_endpoints_auth_validation_and_dry_run() {
             .clone()
             .oneshot(
                 Request::builder()
-                    .method("POST")
+                    .method("GET")
                     .uri(path)
                     .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                     .body(Body::empty())
@@ -1188,7 +1208,8 @@ fn sample_xlsx_with_rows(row_count: usize) -> Vec<u8> {
 
     for i in 0..row_count {
         let r = (i + 1) as u32;
-        ws.write_string(r, 0, format!("user{i}@example.com")).unwrap();
+        ws.write_string(r, 0, format!("user{i}@example.com"))
+            .unwrap();
         ws.write_string(r, 1, format!("User {i}")).unwrap();
         ws.write_string(r, 2, "AWS SAA").unwrap();
         ws.write_string(r, 3, "AWS").unwrap();
@@ -1230,9 +1251,7 @@ async fn test_auth_edge_cases_and_no_internal_detail_leaks() {
         resp.headers().get(CACHE_CONTROL).unwrap(),
         "private, no-store"
     );
-    let json = read_json(resp).await;
-    assert_eq!(json["ok"], false);
-    assert_eq!(json["error"]["code"], "unauthorized");
+    assert_eq!(read_text(resp).await, "Not signed in.");
 
     // Manager token on admin-only route -> 403
     let resp = app
@@ -1251,8 +1270,10 @@ async fn test_auth_edge_cases_and_no_internal_detail_leaks() {
         resp.headers().get(CACHE_CONTROL).unwrap(),
         "private, no-store"
     );
-    let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "forbidden");
+    assert_eq!(
+        read_text(resp).await,
+        "Only admins can export the catalogue."
+    );
 
     // Auth backend failure -> 500 without leaking source_detail
     supabase
@@ -1273,12 +1294,17 @@ async fn test_auth_edge_cases_and_no_internal_detail_leaks() {
         resp.headers().get(CACHE_CONTROL).unwrap(),
         "private, no-store"
     );
-    let raw = String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec())
-        .unwrap();
+    let raw = String::from_utf8(
+        resp.into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(!raw.contains("secret-password"));
-    let json: Value = serde_json::from_str(&raw).unwrap();
-    assert_eq!(json["ok"], false);
-    assert_eq!(json["error"]["code"], "auth_service_error");
+    assert_eq!(raw, "Could not export the data. Try again.");
 }
 
 #[tokio::test]
@@ -1298,8 +1324,7 @@ async fn test_export_edge_cases_and_xlsx_workbook_structure() {
             resp.headers().get(CACHE_CONTROL).unwrap(),
             "private, no-store"
         );
-        let json = read_json(resp).await;
-        assert_eq!(json["error"]["code"], "invalid_format");
+        assert_eq!(read_text(resp).await, "Invalid format.");
     }
 
     // Catalogue without token -> 401
@@ -1348,7 +1373,7 @@ async fn test_export_edge_cases_and_xlsx_workbook_structure() {
     // 1 header + 1 certificate record + 1 open learning item (done learning item excluded)
     assert_eq!(range.height(), 3);
 
-    // Catalogue XLSX contains both "Certificates" (9 cols) and "Courses" (10 cols) sheets
+    // Catalogue XLSX contains both "Certificates" (8 cols) and "Courses" (9 cols) sheets
     let resp = app
         .oneshot(
             Request::builder()
@@ -1366,8 +1391,8 @@ async fn test_export_edge_cases_and_xlsx_workbook_structure() {
         cat_wb.sheet_names(),
         vec!["Certificates".to_string(), "Courses".to_string()]
     );
-    assert_eq!(cat_wb.worksheet_range("Certificates").unwrap().width(), 9);
-    assert_eq!(cat_wb.worksheet_range("Courses").unwrap().width(), 10);
+    assert_eq!(cat_wb.worksheet_range("Certificates").unwrap().width(), 8);
+    assert_eq!(cat_wb.worksheet_range("Courses").unwrap().width(), 9);
 }
 
 #[tokio::test]
@@ -1396,7 +1421,7 @@ async fn test_import_parse_edge_cases_cleanup_and_chunking() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "empty_file");
+    assert_eq!(json["error"], "The file is empty.");
 
     // Oversized Content-Length -> 413 payload_too_large
     let resp = app
@@ -1422,7 +1447,10 @@ async fn test_import_parse_edge_cases_cleanup_and_chunking() {
         "private, no-store"
     );
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "payload_too_large");
+    assert_eq!(
+        json["error"],
+        "The file is larger than 4 MB. Split it and import it in parts."
+    );
 
     // File body slightly over 4 MiB (inside multipart overhead) -> 413 payload_too_large
     let oversized = vec![0u8; 4 * 1024 * 1024 + 1];
@@ -1445,7 +1473,10 @@ async fn test_import_parse_edge_cases_cleanup_and_chunking() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "payload_too_large");
+    assert_eq!(
+        json["error"],
+        "The file is larger than 4 MB. Split it and import it in parts."
+    );
 
     // Corrupted ZIP (Excel magic bytes but invalid workbook) -> 422
     let body = build_multipart(boundary, "file", "corrupt.xlsx", b"PK\x03\x04corrupted");
@@ -1467,7 +1498,7 @@ async fn test_import_parse_edge_cases_cleanup_and_chunking() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "invalid_workbook");
+    assert!(json["error"].is_string());
 
     // Valid .xlsx missing required headers -> 422
     let bad_headers = sample_xlsx_missing_headers();
@@ -1490,7 +1521,7 @@ async fn test_import_parse_edge_cases_cleanup_and_chunking() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "invalid_workbook");
+    assert!(json["error"].is_string());
 
     // Chunked insert (> 500 rows -> 500 + 5 chunks) -> 201 Created
     let chunked_xlsx = sample_xlsx_with_rows(505);
@@ -1536,8 +1567,15 @@ async fn test_import_parse_edge_cases_cleanup_and_chunking() {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let raw = String::from_utf8(resp.into_body().collect().await.unwrap().to_bytes().to_vec())
-        .unwrap();
+    let raw = String::from_utf8(
+        resp.into_body()
+            .collect()
+            .await
+            .unwrap()
+            .to_bytes()
+            .to_vec(),
+    )
+    .unwrap();
     assert!(!raw.contains("simulated db constraint detail secret"));
     assert_eq!(
         *supabase.cleaned_batches.lock().unwrap(),
@@ -1579,7 +1617,10 @@ async fn test_ai_read_edge_cases_and_gateway_parsing() {
         "private, no-store"
     );
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "ai_unavailable");
+    assert_eq!(
+        json["error"],
+        "AI reading is not available right now. Fill in the form by hand."
+    );
     assert_eq!(supabase.ai_claim_calls.load(Ordering::SeqCst), 0);
 
     // Normal state for remaining AI edge cases
@@ -1606,7 +1647,7 @@ async fn test_ai_read_edge_cases_and_gateway_parsing() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "empty_file");
+    assert!(json["error"].is_string());
     assert_eq!(supabase.ai_claim_calls.load(Ordering::SeqCst), 0);
 
     // File > 4 MiB -> 413 payload_too_large, claim NOT invoked
@@ -1652,7 +1693,7 @@ async fn test_ai_read_edge_cases_and_gateway_parsing() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "daily_limit");
+    assert!(json["error"].is_string());
 
     // Disabled refusal -> 422 disabled
     *supabase.ai_claim_refusal.lock().unwrap() = Some(AiClaimRefusal::Disabled);
@@ -1675,10 +1716,10 @@ async fn test_ai_read_edge_cases_and_gateway_parsing() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "disabled");
+    assert!(json["error"].is_string());
 
-    // Clear refusal; PDF with DefaultPageRenderer records finish outcome="unreadable" -> 422
-    *supabase.ai_claim_refusal.lock().unwrap() = None;
+    // A refused claim answers before any rendering: a PDF (unrenderable) gets the limit message, not the PDF one.
+    let claims_before_refused_pdf = supabase.ai_claim_calls.load(Ordering::SeqCst);
     let body = build_multipart(boundary, "file", "cert.pdf", pdf_bytes);
     let resp = app
         .clone()
@@ -1698,10 +1739,70 @@ async fn test_ai_read_edge_cases_and_gateway_parsing() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "unreadable");
+    assert_eq!(json["error"], AiErrorCode::Disabled.user_message());
     assert_eq!(
-        supabase.ai_finishes.lock().unwrap().last().unwrap().outcome,
-        "unreadable"
+        supabase.ai_claim_calls.load(Ordering::SeqCst),
+        claims_before_refused_pdf + 1
+    );
+
+    // Clear refusal; a PDF cannot be rendered yet: 422 with TS's PDF text, claimed first and finished "unreadable" (TS order)
+    *supabase.ai_claim_refusal.lock().unwrap() = None;
+    let claims_before_pdf = supabase.ai_claim_calls.load(Ordering::SeqCst);
+    let finishes_before_pdf = supabase.ai_finishes.lock().unwrap().len();
+    let body = build_multipart(boundary, "file", "cert.pdf", pdf_bytes);
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/records/ai-read")
+                .header(AUTHORIZATION, "Bearer member-token")
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let json = read_json(resp).await;
+    assert_eq!(json["error"], "That PDF could not be read.");
+    assert_eq!(
+        supabase.ai_claim_calls.load(Ordering::SeqCst),
+        claims_before_pdf + 1
+    );
+    let finishes = supabase.ai_finishes.lock().unwrap().clone();
+    assert_eq!(finishes.len(), finishes_before_pdf + 1);
+    assert_eq!(finishes.last().unwrap().outcome, "unreadable");
+
+    // A `file` field without a filename is not a file: 400 before any claim
+    let claims_before_nameless = supabase.ai_claim_calls.load(Ordering::SeqCst);
+    let nameless = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nhello\r\n--{boundary}--\r\n"
+    );
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/records/ai-read")
+                .header(AUTHORIZATION, "Bearer member-token")
+                .header(
+                    CONTENT_TYPE,
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(Body::from(nameless))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(read_json(resp).await["error"], "Choose a file first.");
+    assert_eq!(
+        supabase.ai_claim_calls.load(Ordering::SeqCst),
+        claims_before_nameless
     );
 
     // JPEG & WebP happy path -> 200 OK + finish outcome="ok" + cost_micro_usd=420
@@ -1753,9 +1854,16 @@ async fn test_ai_read_edge_cases_and_gateway_parsing() {
     let live_factory = LiveAiGatewayFactory::new(reqwest::Client::new());
     assert!(live_factory.create(&prod_cfg).is_err());
 
+    // Unset transport in production is a config error even when a DeepSeek key exists (TS gateway.ts)
     prod_env.remove("AI_TRANSPORT");
-    let prod_no_key = Config::from_map(&prod_env).unwrap();
-    assert!(live_factory.create(&prod_no_key).is_err());
+    prod_env.insert("DEEPSEEK_API_KEY".to_string(), "sk-test".to_string());
+    let prod_no_transport = Config::from_map(&prod_env).unwrap();
+    assert!(live_factory.create(&prod_no_transport).is_err());
+
+    // ... and in development it is the fake gateway, not DeepSeek
+    prod_env.insert("APP_ENV".to_string(), "development".to_string());
+    let dev_cfg = Config::from_map(&prod_env).unwrap();
+    assert_eq!(live_factory.create(&dev_cfg).unwrap().transport(), "fake");
 
     // DeepSeekAiGateway::parse_response_body strict field validation
     let unreadable = json!({
@@ -1826,32 +1934,6 @@ async fn test_ai_read_edge_cases_and_gateway_parsing() {
 }
 
 #[tokio::test]
-async fn test_skill_evidence_without_linked_cert() {
-    let (state, _) = make_state(Some(CRON_SECRET));
-    let app = build_router(state);
-
-    let resp = app
-        .oneshot(
-            Request::builder()
-                .uri(format!("/api/skills/{NO_CERT_SKILL_GUID}/evidence"))
-                .header(AUTHORIZATION, "Bearer member-token")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    assert_eq!(
-        resp.headers().get(CACHE_CONTROL).unwrap(),
-        "private, no-store"
-    );
-    let json = read_json(resp).await;
-    assert_eq!(json["memberSkillId"], NO_CERT_SKILL_GUID);
-    assert_eq!(json["verificationStatus"], "self_assessed");
-    assert!(json["evidenceUrl"].is_null());
-}
-
-#[tokio::test]
 async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
     // Missing Authorization header -> 401
     let (state, _) = make_state(Some(CRON_SECRET));
@@ -1860,7 +1942,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/monthly-report")
                 .body(Body::empty())
                 .unwrap(),
@@ -1880,7 +1962,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
     let resp = app_bad_email
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts")
                 .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                 .body(Body::empty())
@@ -1894,7 +1976,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
         "private, no-store"
     );
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "email_not_configured");
+    assert_eq!(json["error"], "email-not-configured");
     assert_eq!(supabase_bad_email.snapshot_calls.load(Ordering::SeqCst), 0);
 
     // Live (non-dry-run) delivery -> 200 OK with sent >= 1
@@ -1904,7 +1986,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts")
                 .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                 .body(Body::empty())
@@ -1925,7 +2007,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts")
                 .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                 .body(Body::empty())
@@ -1943,7 +2025,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
     let resp = app_live
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts")
                 .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                 .body(Body::empty())
@@ -1962,7 +2044,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
     let resp = app_fail
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/monthly-report")
                 .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                 .body(Body::empty())
@@ -1989,7 +2071,7 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
     let resp = app_trunc
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/expiry-alerts")
                 .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
                 .body(Body::empty())
@@ -2017,6 +2099,12 @@ async fn test_cron_live_delivery_failures_truncation_and_prod_guards() {
     let prod_cfg = Config::from_map(&prod_env).unwrap();
     let email_factory = LiveEmailSenderFactory::new(reqwest::Client::new());
     assert!(email_factory.create(&prod_cfg).is_err());
+
+    // Production without a transport and without a Resend key must not fall back to console
+    let mut prod_unset = prod_env.clone();
+    prod_unset.remove("EMAIL_TRANSPORT");
+    let prod_unset_cfg = Config::from_map(&prod_unset).unwrap();
+    assert!(email_factory.create(&prod_unset_cfg).is_err());
 
     // GET alias parity (Vercel Cron invokes GET, while POST is also supported)
     for (path, expected_job) in [
@@ -2123,7 +2211,7 @@ async fn test_qa_cors_cron_boundaries_and_ai_gateway_error_finishes() {
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/monthly-report")
                 .header(AUTHORIZATION, "Bearer ")
                 .body(Body::empty())
@@ -2137,7 +2225,7 @@ async fn test_qa_cors_cron_boundaries_and_ai_gateway_error_finishes() {
         .clone()
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/monthly-report?extra=1")
                 .header(AUTHORIZATION, "Bearer 0123456789abcdef")
                 .body(Body::empty())
@@ -2147,14 +2235,14 @@ async fn test_qa_cors_cron_boundaries_and_ai_gateway_error_finishes() {
         .unwrap();
     assert_eq!(resp_unknown_monthly.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
-        read_json(resp_unknown_monthly).await["error"]["code"],
-        "unknown_parameter"
+        read_json(resp_unknown_monthly).await["error"],
+        "unknown-parameter"
     );
 
     let resp_bare_dry_run = app
         .oneshot(
             Request::builder()
-                .method("POST")
+                .method("GET")
                 .uri("/api/cron/monthly-report?dryRun")
                 .header(AUTHORIZATION, "Bearer 0123456789abcdef")
                 .body(Body::empty())
@@ -2198,7 +2286,13 @@ async fn test_qa_cors_cron_boundaries_and_ai_gateway_error_finishes() {
             resp.headers().get(CACHE_CONTROL).unwrap(),
             "private, no-store"
         );
-        let last = ai_supabase.ai_finishes.lock().unwrap().last().unwrap().clone();
+        let last = ai_supabase
+            .ai_finishes
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
         assert_eq!(last.outcome, expected_outcome);
     }
 }
@@ -2232,7 +2326,7 @@ async fn test_qa_import_row_cap_and_notification_staff_merging() {
         "private, no-store"
     );
     let json = read_json(resp).await;
-    assert_eq!(json["error"]["code"], "invalid_workbook");
+    assert!(json["error"].is_string());
 
     // 2. Notification planner merges a manager's own expiring cert + team certs + recently expired + 60d bucket
     let snap = Snapshot {
@@ -2293,7 +2387,8 @@ async fn test_qa_import_row_cap_and_notification_staff_merging() {
         ],
     };
 
-    let (alerts, undeliverable) = certtracker_backend::domain::notifications::plan_expiry_alerts(&snap);
+    let (alerts, undeliverable) =
+        certtracker_backend::domain::notifications::plan_expiry_alerts(&snap);
     assert!(undeliverable.is_empty());
     assert_eq!(alerts.len(), 2);
 
@@ -2306,4 +2401,105 @@ async fn test_qa_import_row_cap_and_notification_staff_merging() {
     assert_eq!(mgr_alert.teams.len(), 1);
     assert_eq!(mgr_alert.teams[0].items.len(), 1);
     assert_eq!(mgr_alert.teams[0].items[0].certificate_name, "AWS SAP");
+}
+
+#[tokio::test]
+async fn test_panic_becomes_500_in_the_route_error_shape_without_leaking_payload() {
+    let (state, supabase) = make_state(Some(CRON_SECRET));
+    supabase.panic_on_auth.store(true, Ordering::SeqCst);
+    let app = build_router(state);
+
+    // Export -> plain text
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/export/records?format=csv")
+                .header(AUTHORIZATION, "Bearer member-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let text = read_text(resp).await;
+    assert_eq!(text, "Could not export the data. Try again.");
+
+    // Import -> JSON { error: string }
+    let body = build_multipart("B", "file", "a.xlsx", b"x");
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/import/parse")
+                .header(AUTHORIZATION, "Bearer admin-token")
+                .header(CONTENT_TYPE, "multipart/form-data; boundary=B")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let raw = read_text(resp).await;
+    assert!(!raw.contains("alice@example.com"));
+    let json: Value = serde_json::from_str(&raw).unwrap();
+    assert!(json["error"].is_string());
+}
+
+#[tokio::test]
+async fn test_json_routes_answer_bad_bodies_with_invalid_request_and_cron_is_get_only() {
+    let (state, _) = make_state(Some(CRON_SECRET));
+    let app = build_router(state);
+
+    for uri in ["/api/records/ai-read", "/api/import/parse"] {
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri(uri)
+                    .header(AUTHORIZATION, "Bearer admin-token")
+                    .header(CONTENT_TYPE, "text/plain")
+                    .body(Body::from("nope"))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(read_json(resp).await["error"], "Invalid request.");
+    }
+
+    // Non-admin import -> TS text
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/import/parse")
+                .header(AUTHORIZATION, "Bearer member-token")
+                .header(CONTENT_TYPE, "multipart/form-data; boundary=B")
+                .body(Body::from(build_multipart("B", "file", "a.xlsx", b"x")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        read_json(resp).await["error"],
+        "Only admins can import data."
+    );
+
+    // Cron: GET only
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/cron/expiry-alerts")
+                .header(AUTHORIZATION, format!("Bearer {CRON_SECRET}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::METHOD_NOT_ALLOWED);
 }

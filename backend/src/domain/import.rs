@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 
-use calamine::{Data, Reader};
+use calamine::{Data, DataRef, ExcelDateTime, ExcelDateTimeType, Reader, Sheets};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
@@ -138,13 +138,7 @@ impl ImportField {
                 "certification",
                 "certificate",
             ],
-            Self::Provider => &[
-                "nha cung cap",
-                "provider",
-                "hang",
-                "vendor",
-                "to chuc cap",
-            ],
+            Self::Provider => &["nha cung cap", "provider", "hang", "vendor", "to chuc cap"],
             Self::CertType => &[
                 "loai",
                 "loai chung chi",
@@ -323,7 +317,10 @@ pub fn normalize_email(cell: Option<&CellValue>) -> Result<String, String> {
         Some(s) => s,
         None => return Err("a value is required.".to_string()),
     };
-    let text = if raw.len() >= 7 && raw[..7].eq_ignore_ascii_case("mailto:") {
+    let text = if raw
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("mailto:"))
+    {
         &raw[7..]
     } else {
         raw.as_str()
@@ -385,40 +382,14 @@ pub fn normalize_status(cell: Option<&CellValue>) -> Result<Option<RecordStatus>
         .collect::<String>();
     let key = fold_text(&normalized);
     let status = match key.as_str() {
-        "done"
-        | "completed"
-        | "complete"
-        | "hoan thanh"
-        | "da hoan thanh"
-        | "xong"
-        | "da xong"
-        | "pass"
-        | "passed"
-        | "dat"
-        | "da dat"
-        | "da thi dat"
-        | "certified"
-        | "co chung chi" => Some(RecordStatus::Done),
-        "in progress"
-        | "inprogress"
-        | "dang hoc"
-        | "dang lam"
-        | "dang on"
-        | "dang on thi"
-        | "studying"
-        | "learning"
-        | "ongoing"
-        | "doing"
-        | "wip" => Some(RecordStatus::InProgress),
-        "not started"
-        | "chua bat dau"
-        | "chua hoc"
-        | "chua"
-        | "todo"
-        | "to do"
-        | "planned"
-        | "ke hoach"
-        | "du kien" => Some(RecordStatus::NotStarted),
+        "done" | "completed" | "complete" | "hoan thanh" | "da hoan thanh" | "xong" | "da xong"
+        | "pass" | "passed" | "dat" | "da dat" | "da thi dat" | "certified" | "co chung chi" => {
+            Some(RecordStatus::Done)
+        }
+        "in progress" | "inprogress" | "dang hoc" | "dang lam" | "dang on" | "dang on thi"
+        | "studying" | "learning" | "ongoing" | "doing" | "wip" => Some(RecordStatus::InProgress),
+        "not started" | "chua bat dau" | "chua hoc" | "chua" | "todo" | "to do" | "planned"
+        | "ke hoach" | "du kien" => Some(RecordStatus::NotStarted),
         _ => None,
     };
     match status {
@@ -621,9 +592,11 @@ pub fn normalize_url(cell: Option<&CellValue>) -> Result<Option<String>, String>
     let Some(text) = cell_text(cell) else {
         return Ok(None);
     };
-    let ok_scheme = text.len() >= 7
-        && (text[..7].eq_ignore_ascii_case("http://")
-            || (text.len() >= 8 && text[..8].eq_ignore_ascii_case("https://")));
+    let starts_with_ci = |prefix: &str| {
+        text.get(..prefix.len())
+            .is_some_and(|p| p.eq_ignore_ascii_case(prefix))
+    };
+    let ok_scheme = starts_with_ci("http://") || starts_with_ci("https://");
     if ok_scheme && Url::parse(&text).is_ok() {
         Ok(Some(text))
     } else {
@@ -649,10 +622,7 @@ pub fn parse_validity_months(cell: Option<&CellValue>) -> Result<Option<i32>, St
         return Ok(None);
     }
 
-    let digits_end = key
-        .bytes()
-        .take_while(|b| b.is_ascii_digit())
-        .count();
+    let digits_end = key.bytes().take_while(|b| b.is_ascii_digit()).count();
     if digits_end == 0 {
         return Err(format!(
             "\"{text}\" is not a valid number of months (a whole number up to 600, or \"no expiry\")."
@@ -689,9 +659,7 @@ pub fn parse_cost(cell: Option<&CellValue>) -> Result<Option<f64>, String> {
         .replace(['$', '₫'], "")
         .replace("vnd", "")
         .replace("usd", "");
-    let bare = stripped
-        .split_whitespace()
-        .collect::<String>();
+    let bare = stripped.split_whitespace().collect::<String>();
     let bare = bare.strip_suffix('d').unwrap_or(&bare);
     let normalized = if is_us_thousands(bare) {
         bare.replace(',', "")
@@ -778,7 +746,9 @@ pub fn parse_study_hours(cell: Option<&CellValue>) -> Result<Option<i32>, String
 fn calamine_data_to_cell(data: &Data) -> CellValue {
     match data {
         Data::Empty | Data::Error(_) => CellValue::Null,
-        Data::String(s) | Data::DateTimeIso(s) | Data::DurationIso(s) => CellValue::String(s.clone()),
+        Data::String(s) | Data::DateTimeIso(s) | Data::DurationIso(s) => {
+            CellValue::String(s.clone())
+        }
         Data::Int(i) => CellValue::Number(*i as f64),
         Data::Float(f) => CellValue::Number(*f),
         Data::Bool(b) => CellValue::Bool(*b),
@@ -809,6 +779,203 @@ fn map_headers(row: &[CellValue]) -> (HashMap<ImportField, usize>, Vec<String>, 
     (map, unknown, duplicates)
 }
 
+const READ_ERROR: &str = "Could not read the file. It may be damaged or password protected.";
+const MAX_MERGED_CELLS: usize = 300_000;
+const MERGE_TOO_LARGE: &str = "The file has merged cell ranges that are too large.";
+const MAX_UNCOMPRESSED_BYTES: u64 = 50 * 1024 * 1024;
+const ZIP_TOO_LARGE: &str =
+    "The Excel file is too large once unpacked (50 MB at most). Split it and import it in parts.";
+const BAD_ZIP: &str = "The Excel file is not valid (its zip structure is damaged).";
+
+/// Zip-bomb guard: declared sizes are attacker-controlled, so every entry is actually inflated
+/// under a hard output cap shared across the archive.
+fn check_zip(bytes: &[u8]) -> Result<(), String> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| BAD_ZIP.to_string())?;
+    let mut declared = 0u64;
+    for i in 0..archive.len() {
+        let entry = archive.by_index_raw(i).map_err(|_| BAD_ZIP.to_string())?;
+        declared = declared.saturating_add(entry.size());
+        if declared > MAX_UNCOMPRESSED_BYTES {
+            return Err(ZIP_TOO_LARGE.to_string());
+        }
+    }
+    let mut inflated = 0u64;
+    for i in 0..archive.len() {
+        let entry = archive.by_index(i).map_err(|_| BAD_ZIP.to_string())?;
+        let budget = MAX_UNCOMPRESSED_BYTES - inflated;
+        let n = std::io::copy(&mut entry.take(budget + 1), &mut std::io::sink())
+            .map_err(|_| BAD_ZIP.to_string())?;
+        inflated += n;
+        if inflated > MAX_UNCOMPRESSED_BYTES {
+            return Err(ZIP_TOO_LARGE.to_string());
+        }
+    }
+    Ok(())
+}
+
+/// Workbook-level `date1904` flag of an xlsx (calamine keeps it private). Part name is matched
+/// case-insensitively like calamine does; the attribute tolerates whitespace and either quote.
+fn read_date1904(bytes: &[u8]) -> bool {
+    let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(bytes)) else {
+        return false;
+    };
+    let Some(name) = archive
+        .file_names()
+        .find(|n| n.eq_ignore_ascii_case("xl/workbook.xml"))
+        .map(str::to_owned)
+    else {
+        return false;
+    };
+    let Ok(file) = archive.by_name(&name) else {
+        return false;
+    };
+    let mut xml = String::new();
+    if file
+        .take(MAX_UNCOMPRESSED_BYTES)
+        .read_to_string(&mut xml)
+        .is_err()
+    {
+        return false;
+    }
+    let Some(pos) = xml.find("date1904") else {
+        return false;
+    };
+    let rest = xml[pos + "date1904".len()..].trim_start();
+    let Some(rest) = rest.strip_prefix('=') else {
+        return false;
+    };
+    let mut chars = rest.trim_start().chars();
+    let Some(quote @ ('"' | '\'')) = chars.next() else {
+        return false;
+    };
+    let value: String = chars.take_while(|c| *c != quote).collect();
+    matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true")
+}
+
+/// True when calamine converted this date with the 1904 epoch (its flag is private, so compare
+/// against the 1900 conversion of the same serial).
+fn datetime_is_1904(dt: &ExcelDateTime) -> bool {
+    dt.as_datetime()
+        != ExcelDateTime::new(dt.as_f64(), ExcelDateTimeType::DateTime, false).as_datetime()
+}
+
+enum ScanFail {
+    /// The sheet could not be read; it is skipped like TS skips an empty sheet.
+    Unreadable,
+    Limit(String),
+}
+
+/// Non-empty cells of one sheet plus the bounds calamine would have given its dense range.
+struct SheetScan {
+    start: (usize, usize),
+    end: (usize, usize),
+    cells: Vec<(usize, usize, CellValue)>,
+    non_empty_count: usize,
+    max_val_row: usize,
+    saw_1904: bool,
+}
+
+/// Single sparse pass over a sheet's cells: never allocates from the (untrusted) used range, only
+/// from cells that hold text, which are charged to the workbook-wide `remaining` budget.
+fn scan_cells(
+    cells: impl Iterator<Item = Result<(u32, u32, Data), ()>>,
+    remaining: usize,
+) -> Result<Option<SheetScan>, ScanFail> {
+    let mut scan = SheetScan {
+        start: (usize::MAX, usize::MAX),
+        end: (0, 0),
+        cells: Vec::new(),
+        non_empty_count: 0,
+        max_val_row: 0,
+        saw_1904: false,
+    };
+    let mut any = false;
+    for item in cells {
+        let (r, c, data) = item.map_err(|()| ScanFail::Unreadable)?;
+        let (r, c) = (r as usize, c as usize);
+        any = true;
+        scan.start = (scan.start.0.min(r), scan.start.1.min(c));
+        scan.end = (scan.end.0.max(r), scan.end.1.max(c));
+        if let Data::DateTime(dt) = &data {
+            scan.saw_1904 |= datetime_is_1904(dt);
+        }
+        let cell = calamine_data_to_cell(&data);
+        if cell_text(Some(&cell)).is_none() {
+            continue;
+        }
+        scan.non_empty_count += 1;
+        if scan.non_empty_count > remaining {
+            return Err(ScanFail::Limit(
+                "The file has too many cells with data. Split it and import it in parts."
+                    .to_string(),
+            ));
+        }
+        scan.max_val_row = scan.max_val_row.max(r);
+        if r < MAX_RAW_ROWS {
+            scan.cells.push((r, c, cell));
+        }
+    }
+    Ok(any.then_some(scan))
+}
+
+/// Adapts a calamine streaming cell reader (xlsx/xlsb), dropping empty cells.
+fn stream_cells<'a, E>(
+    mut next: impl FnMut() -> Result<Option<calamine::Cell<DataRef<'a>>>, E>,
+) -> impl Iterator<Item = Result<(u32, u32, Data), ()>> {
+    std::iter::from_fn(move || loop {
+        return match next() {
+            Ok(Some(cell)) if matches!(cell.get_value(), DataRef::Empty) => continue,
+            Ok(Some(cell)) => {
+                let (r, c) = cell.get_position();
+                Some(Ok((r, c, Data::from(cell.get_value().clone()))))
+            }
+            Ok(None) => None,
+            Err(_) => Some(Err(())),
+        };
+    })
+}
+
+/// Copies a merged range's top-left value into every other cell of the range, clamped to the
+/// rows read and charged to the workbook-wide `budget`.
+fn fill_merged_region(
+    rows: &mut [Vec<CellValue>],
+    origin: (u32, u32),
+    dim: &calamine::Dimensions,
+    budget: &mut usize,
+) -> Result<(), String> {
+    let (r0, c0) = (origin.0 as usize, origin.1 as usize);
+    let (sr, sc) = (dim.start.0 as usize, dim.start.1 as usize);
+    let Some(value) = sr
+        .checked_sub(r0)
+        .zip(sc.checked_sub(c0))
+        .and_then(|(r, c)| rows.get(r)?.get(c))
+        .filter(|v| !matches!(v, CellValue::Null))
+        .cloned()
+    else {
+        return Ok(());
+    };
+    let first_row = sr.max(r0);
+    let last_row = (dim.end.0 as usize).min(r0 + rows.len().saturating_sub(1));
+    let width = rows.first().map_or(0, Vec::len);
+    let first_col = sc.max(c0);
+    let last_col = (dim.end.1 as usize).min(c0 + width.saturating_sub(1));
+    if first_row > last_row || first_col > last_col {
+        return Ok(());
+    }
+    let cells = (last_row - first_row + 1) * (last_col - first_col + 1);
+    *budget = budget
+        .checked_sub(cells)
+        .ok_or_else(|| MERGE_TOO_LARGE.to_string())?;
+    for r in first_row..=last_row {
+        for c in first_col..=last_col {
+            if (r, c) != (sr, sc) {
+                rows[r - r0][c - c0] = value.clone();
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Reads an Excel workbook from bytes, scanning up to 10 sheets for the first header row
 /// within the first 10 rows containing both `email` and `courseName` aliases.
 pub fn read_import_table(bytes: &[u8]) -> Result<ImportTable, String> {
@@ -816,11 +983,17 @@ pub fn read_import_table(bytes: &[u8]) -> Result<ImportTable, String> {
         return Err("The file is larger than 4 MB. Split it and import it in parts.".to_string());
     }
 
-    let cursor = Cursor::new(bytes);
-    let mut workbook = calamine::open_workbook_auto_from_rs(cursor)
-        .map_err(|_| "Could not read the file. It may be damaged or password protected.".to_string())?;
+    if bytes.starts_with(&ZIP_MAGIC[..2]) {
+        check_zip(bytes)?;
+    }
 
-    let date1904 = false;
+    let cursor = Cursor::new(bytes);
+    let mut workbook = calamine::open_workbook_auto_from_rs(cursor).map_err(|_| {
+        "Could not read the file. It may be damaged or password protected.".to_string()
+    })?;
+
+    let mut date1904 = read_date1904(bytes);
+    let mut merge_budget = MAX_MERGED_CELLS;
     let sheet_names: Vec<String> = workbook
         .sheet_names()
         .into_iter()
@@ -831,61 +1004,48 @@ pub fn read_import_table(bytes: &[u8]) -> Result<ImportTable, String> {
     let mut skipped_wide: Option<String> = None;
 
     for sheet_name in sheet_names {
-        let Ok(range) = workbook.worksheet_range(&sheet_name) else {
-            continue;
+        let scanned = match &mut workbook {
+            Sheets::Xlsx(x) => match x.worksheet_cells_reader(&sheet_name) {
+                Ok(mut reader) => scan_cells(stream_cells(|| reader.next_cell()), remaining_cells),
+                Err(_) => continue,
+            },
+            Sheets::Xlsb(x) => match x.worksheet_cells_reader(&sheet_name) {
+                Ok(mut reader) => scan_cells(stream_cells(|| reader.next_cell()), remaining_cells),
+                Err(_) => continue,
+            },
+            // shortcut: .xls/.ods have no sparse reader and calamine builds their dense ranges at
+            // open (.xls is bounded by the format at 65,536 x 256), use a sparse reader if one appears.
+            other => {
+                let Ok(range) = other.worksheet_range(&sheet_name) else {
+                    continue;
+                };
+                scan_cells(
+                    range
+                        .cells()
+                        .map(|(r, c, d)| Ok((r as u32, c as u32, d.clone())))
+                        .filter(|i| !matches!(i, Ok((_, _, Data::Empty)))),
+                    remaining_cells,
+                )
+            }
         };
-        if range.is_empty() {
+        let scan = match scanned {
+            Ok(Some(scan)) => scan,
+            Ok(None) | Err(ScanFail::Unreadable) => continue,
+            Err(ScanFail::Limit(message)) => return Err(message),
+        };
+        date1904 |= scan.saw_1904;
+        remaining_cells -= scan.non_empty_count;
+
+        if scan.non_empty_count == 0 {
             continue;
         }
-        let Some((start_r, start_c)) = range.start() else {
-            continue;
-        };
-        let Some((end_r, end_c)) = range.end() else {
-            continue;
-        };
-
-        let mut non_empty_count = 0usize;
-        let mut max_val_row = 0usize;
-        let mut min_val_col = usize::MAX;
-        let mut max_val_col = 0usize;
-
-        for (r_rel, c_rel, val) in range.used_cells() {
-            let cell = calamine_data_to_cell(val);
-            if cell_text(Some(&cell)).is_none() {
-                continue;
-            }
-            non_empty_count += 1;
-            if non_empty_count > remaining_cells {
-                return Err(
-                    "The file has too many cells with data. Split it and import it in parts."
-                        .to_string(),
-                );
-            }
-            let abs_r = start_r as usize + r_rel;
-            let abs_c = start_c as usize + c_rel;
-            if abs_r > max_val_row {
-                max_val_row = abs_r;
-            }
-            if abs_c < min_val_col {
-                min_val_col = abs_c;
-            }
-            if abs_c > max_val_col {
-                max_val_col = abs_c;
-            }
-        }
-        remaining_cells -= non_empty_count;
-
-        if non_empty_count == 0 {
-            continue;
-        }
-        if max_val_row >= MAX_RAW_ROWS - 1 || (end_r as usize) >= MAX_RAW_ROWS {
+        let ((start_r, start_c), (end_r, end_c)) = (scan.start, scan.end);
+        if scan.max_val_row >= MAX_RAW_ROWS - 1 || end_r >= MAX_RAW_ROWS {
             return Err(format!(
                 "The sheet has data too far down (past row {MAX_RAW_ROWS}). Delete the extra rows and try again."
             ));
         }
-        let col_span = (max_val_col.max(end_c as usize))
-            .saturating_sub(min_val_col.min(start_c as usize))
-            + 1;
+        let col_span = end_c - start_c + 1;
         if col_span > MAX_IMPORT_COLUMNS {
             if skipped_wide.is_none() {
                 skipped_wide = Some(sheet_name);
@@ -893,10 +1053,23 @@ pub fn read_import_table(bytes: &[u8]) -> Result<ImportTable, String> {
             continue;
         }
 
-        let all_rows: Vec<Vec<CellValue>> = range
-            .rows()
-            .map(|r| r.iter().map(calamine_data_to_cell).collect())
-            .collect();
+        let mut all_rows = vec![vec![CellValue::Null; col_span]; end_r - start_r + 1];
+        for (r, c, cell) in scan.cells {
+            all_rows[r - start_r][c - start_c] = cell;
+        }
+        let origin = (start_r as u32, start_c as u32);
+        let merges = match &mut workbook {
+            Sheets::Xlsx(x) => x
+                .worksheet_merge_cells(&sheet_name)
+                .transpose()
+                .map_err(|_| READ_ERROR.to_string())?
+                .unwrap_or_default(),
+            Sheets::Xls(x) => x.worksheet_merge_cells(&sheet_name).unwrap_or_default(),
+            _ => Vec::new(),
+        };
+        for dim in &merges {
+            fill_merged_region(&mut all_rows, origin, dim, &mut merge_budget)?;
+        }
 
         let mut found_header = None;
         for (idx, row) in all_rows.iter().take(SCAN_ROWS).enumerate() {
@@ -917,7 +1090,7 @@ pub fn read_import_table(bytes: &[u8]) -> Result<ImportTable, String> {
             ));
         }
 
-        let first_row = start_r as usize;
+        let first_row = start_r;
         let headers: Vec<String> = all_rows[header_idx]
             .iter()
             .enumerate()
@@ -1576,10 +1749,7 @@ struct CertificateCells<'a> {
 
 fn plan_row(ctx: &mut PlanContext<'_>, table: &ImportTable, source: &ImportTableRow) -> PlannedRow {
     let get_cell = |field: ImportField| -> Option<&CellValue> {
-        table
-            .map
-            .get(&field)
-            .and_then(|&col| source.cells.get(col))
+        table.map.get(&field).and_then(|&col| source.cells.get(col))
     };
 
     let mut raw_cells = BTreeMap::new();
@@ -1752,7 +1922,11 @@ fn plan_row(ctx: &mut PlanContext<'_>, table: &ImportTable, source: &ImportTable
             };
             let rec_key = format!("{email}|learning|{course_part}|{exam_key}");
             if let Some(&first_row) = ctx.seen_records.get(&rec_key) {
-                let what = if exam_key.is_empty() { "course" } else { "exam" };
+                let what = if exam_key.is_empty() {
+                    "course"
+                } else {
+                    "exam"
+                };
                 errors.push(format!(
                     "Duplicate of row {first_row} (same email and {what})"
                 ));
@@ -2286,7 +2460,10 @@ fn resolve_course_studied(
 ) -> Option<CourseIdRef> {
     let name = normalize_name(cell)?;
     if !ctx.study_courses_by_name.contains_key(&fold_text(&name)) {
-        errors.push(ctx.in_column(ImportField::CourseStudied, &format!("\"{name}\" not found.")));
+        errors.push(ctx.in_column(
+            ImportField::CourseStudied,
+            &format!("\"{name}\" not found."),
+        ));
         return None;
     }
     let cert = cert_ref?;
@@ -2320,7 +2497,10 @@ fn resolve_learning_course(
     {
         Some(c) => Some(CourseIdRef { id: c.id.clone() }),
         None => {
-            errors.push(ctx.in_column(ImportField::CourseStudied, &format!("\"{name}\" not found.")));
+            errors.push(ctx.in_column(
+                ImportField::CourseStudied,
+                &format!("\"{name}\" not found."),
+            ));
             None
         }
     }
@@ -2362,8 +2542,7 @@ fn decide_learning_action(
     let Some(ex) = existing else {
         return PlannedAction::Create;
     };
-    let unchanged = (course.is_none()
-        || course.map(|c| c.id.as_str()) == ex.course_id.as_deref())
+    let unchanged = (course.is_none() || course.map(|c| c.id.as_str()) == ex.course_id.as_deref())
         && record.status == ex.status
         && record.progress == ex.progress
         && (record.planned_exam_date.is_none()
@@ -2424,8 +2603,14 @@ pub fn cap_raw(raw: &RawImportRow) -> RawImportRow {
     }
     RawImportRow {
         cells,
-        email: raw.email.as_deref().map(|s| truncate_text(s, MAX_STORED_TEXT)),
-        course: raw.course.as_deref().map(|s| truncate_text(s, MAX_STORED_TEXT)),
+        email: raw
+            .email
+            .as_deref()
+            .map(|s| truncate_text(s, MAX_STORED_TEXT)),
+        course: raw
+            .course
+            .as_deref()
+            .map(|s| truncate_text(s, MAX_STORED_TEXT)),
     }
 }
 
@@ -2443,9 +2628,13 @@ mod tests {
     #[test]
     fn is_excel_file_detects_zip_and_ole_only() {
         assert!(is_excel_file(&[0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]));
-        assert!(is_excel_file(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00]));
+        assert!(is_excel_file(&[
+            0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00
+        ]));
         assert!(!is_excel_file(b"Email,Certificate\na@b.com,AWS\n"));
-        assert!(!is_excel_file(&[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+        assert!(!is_excel_file(&[
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
+        ]));
     }
 
     #[test]
@@ -2456,11 +2645,16 @@ mod tests {
             Some(29)
         );
         assert_eq!(
-            progress_to_percent(Some(&CellValue::String("75%".into())), ProgressMode::Fraction)
-                .unwrap(),
+            progress_to_percent(
+                Some(&CellValue::String("75%".into())),
+                ProgressMode::Fraction
+            )
+            .unwrap(),
             Some(75)
         );
-        assert!(progress_to_percent(Some(&CellValue::Number(1.2)), ProgressMode::Fraction).is_err());
+        assert!(
+            progress_to_percent(Some(&CellValue::Number(1.2)), ProgressMode::Fraction).is_err()
+        );
     }
 
     #[test]
@@ -2500,6 +2694,163 @@ mod tests {
     fn sanitize_json_strips_nul_bytes() {
         let input = serde_json::json!({"ke\0y": "val\0ue", "nested": ["a\0b"]});
         let cleaned = sanitize_json(input);
-        assert_eq!(cleaned, serde_json::json!({"key": "value", "nested": ["ab"]}));
+        assert_eq!(
+            cleaned,
+            serde_json::json!({"key": "value", "nested": ["ab"]})
+        );
+    }
+
+    fn s(v: &str) -> CellValue {
+        CellValue::String(v.to_string())
+    }
+
+    #[test]
+    fn utf8_cells_do_not_panic_in_email_and_url() {
+        for text in ["Chưa có", "Võ Thị Ánh", "ĐĐĐĐĐĐĐ", "mailtĐ:x"] {
+            let _ = normalize_email(Some(&s(text)));
+            assert!(normalize_url(Some(&s(text))).is_err());
+        }
+        assert_eq!(
+            normalize_email(Some(&s("MAILTO:a@b.com"))).unwrap(),
+            "a@b.com"
+        );
+        assert!(normalize_url(Some(&s("HTTPS://example.com"))).is_ok());
+    }
+
+    fn xlsx_with_workbook_patch(
+        build: impl FnOnce(&mut rust_xlsxwriter::Worksheet),
+        patch_1904: bool,
+    ) -> Vec<u8> {
+        let mut wb = rust_xlsxwriter::Workbook::new();
+        build(wb.add_worksheet());
+        let bytes = wb.save_to_buffer().unwrap();
+        if !patch_1904 {
+            return bytes;
+        }
+        use std::io::Write;
+        let mut src = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let opts = zip::write::SimpleFileOptions::default();
+        for i in 0..src.len() {
+            let mut f = src.by_index(i).unwrap();
+            let mut buf = Vec::new();
+            f.read_to_end(&mut buf).unwrap();
+            if f.name() == "xl/workbook.xml" {
+                let xml = String::from_utf8(buf).unwrap();
+                assert!(xml.contains("<workbookPr"));
+                buf = xml
+                    .replacen("<workbookPr", "<workbookPr date1904=\"1\"", 1)
+                    .into_bytes();
+            }
+            out.start_file(f.name().to_string(), opts).unwrap();
+            out.write_all(&buf).unwrap();
+        }
+        out.finish().unwrap().into_inner()
+    }
+
+    fn header_row(ws: &mut rust_xlsxwriter::Worksheet) {
+        ws.write_string(0, 0, "Email").unwrap();
+        ws.write_string(0, 1, "Certificate").unwrap();
+    }
+
+    #[test]
+    fn merged_cells_are_filled_from_top_left() {
+        let bytes = xlsx_with_workbook_patch(
+            |ws| {
+                header_row(ws);
+                let fmt = rust_xlsxwriter::Format::new();
+                ws.merge_range(1, 0, 3, 0, "a@b.com", &fmt).unwrap();
+                ws.write_string(1, 1, "AWS").unwrap();
+                ws.write_string(2, 1, "GCP").unwrap();
+                ws.write_string(3, 1, "CKA").unwrap();
+            },
+            false,
+        );
+        let table = read_import_table(&bytes).unwrap();
+        assert_eq!(table.rows.len(), 3);
+        for row in &table.rows {
+            assert_eq!(row.cells[0], s("a@b.com"));
+        }
+        assert!(!table.date1904);
+    }
+
+    #[test]
+    fn workbook_date1904_flag_is_honoured() {
+        let bytes = xlsx_with_workbook_patch(header_row_and_row, true);
+        assert!(read_import_table(&bytes).unwrap().date1904);
+    }
+
+    fn header_row_and_row(ws: &mut rust_xlsxwriter::Worksheet) {
+        header_row(ws);
+        ws.write_string(1, 0, "a@b.com").unwrap();
+        ws.write_string(1, 1, "AWS").unwrap();
+    }
+
+    #[test]
+    fn far_corner_cell_is_rejected_without_dense_allocation() {
+        let bytes = xlsx_with_workbook_patch(
+            |ws| {
+                header_row(ws);
+                ws.write_string(1_048_575, 16_383, "x").unwrap();
+            },
+            false,
+        );
+        let started = std::time::Instant::now();
+        let err = read_import_table(&bytes).unwrap_err();
+        assert!(err.starts_with("The sheet has data too far down"), "{err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn date1904_attribute_tolerates_spacing_and_quotes() {
+        for attr in ["date1904 = '1'", "date1904=\"true\""] {
+            let bytes = xlsx_with_workbook_patch(header_row_and_row, true);
+            let mut src = zip::ZipArchive::new(Cursor::new(bytes)).unwrap();
+            let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            for i in 0..src.len() {
+                use std::io::Write;
+                let mut f = src.by_index(i).unwrap();
+                let mut buf = Vec::new();
+                f.read_to_end(&mut buf).unwrap();
+                if f.name() == "xl/workbook.xml" {
+                    let xml = String::from_utf8(buf)
+                        .unwrap()
+                        .replace("date1904=\"1\"", attr);
+                    buf = xml.into_bytes();
+                }
+                out.start_file(
+                    f.name().to_string(),
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+                out.write_all(&buf).unwrap();
+            }
+            let patched = out.finish().unwrap().into_inner();
+            assert!(read_date1904(&patched), "{attr}");
+        }
+    }
+
+    #[test]
+    fn zip_bomb_is_rejected_before_parsing() {
+        use std::io::Write;
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let opts = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        out.start_file("xl/big.bin", opts).unwrap();
+        let chunk = vec![0u8; 1024 * 1024];
+        for _ in 0..60 {
+            out.write_all(&chunk).unwrap();
+        }
+        let bytes = out.finish().unwrap().into_inner();
+        assert!(bytes.len() < MAX_IMPORT_BYTES);
+        assert_eq!(read_import_table(&bytes).unwrap_err(), ZIP_TOO_LARGE);
+    }
+
+    #[test]
+    fn damaged_zip_reports_bad_zip() {
+        assert_eq!(
+            read_import_table(&[0x50, 0x4b, 0x03, 0x04, 1, 2, 3]).unwrap_err(),
+            BAD_ZIP
+        );
     }
 }

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
-use crate::domain::dates::{fold_text, month_label, month_range, week_label};
+use crate::domain::dates::{fold_text, format_date_vn, month_label, month_range, week_label};
 use crate::domain::import::is_valid_email_shape;
 use crate::domain::models::{ApprovalState, RecordStatus, UserRole};
 
@@ -476,9 +476,7 @@ fn kpi_for(members: &[&SnapshotMember], records: &[SnapshotRecord], start: &str,
         valid: done.iter().filter(|r| r.expiry_status != "Expired").count(),
         expiring: done
             .iter()
-            .filter(|r| {
-                r.expiry_status == "Expiring Soon" || r.expiry_status == "Expiring in 60d"
-            })
+            .filter(|r| r.expiry_status == "Expiring Soon" || r.expiry_status == "Expiring in 60d")
             .count(),
         expired: done.iter().filter(|r| r.expiry_status == "Expired").count(),
         issued_in_month: done
@@ -487,7 +485,9 @@ fn kpi_for(members: &[&SnapshotMember], records: &[SnapshotRecord], start: &str,
             .count(),
         expired_in_month: done
             .iter()
-            .filter(|r| r.expiry_status == "Expired" && within(r.expiry_date.as_deref(), start, end))
+            .filter(|r| {
+                r.expiry_status == "Expired" && within(r.expiry_date.as_deref(), start, end)
+            })
             .count(),
     }
 }
@@ -589,8 +589,10 @@ fn build_manager_monthly_scope(
     }
 
     mine.sort_by_key(|a| fold_text(&a.0.name));
-    let all_members: Vec<&SnapshotMember> =
-        mine.iter().flat_map(|(_, members)| members.iter().copied()).collect();
+    let all_members: Vec<&SnapshotMember> = mine
+        .iter()
+        .flat_map(|(_, members)| members.iter().copied())
+        .collect();
     let member_ids: HashSet<&str> = all_members.iter().map(|m| m.id.as_str()).collect();
     let overall = kpi_for(&all_members, &snapshot.records, start, end);
     let teams = mine
@@ -661,14 +663,7 @@ pub fn plan_monthly_reports(snapshot: &Snapshot, month: &str) -> (Vec<MonthlyRep
                 &end,
             )
         } else {
-            build_manager_monthly_scope(
-                snapshot,
-                &active,
-                &u.team_ids,
-                &upcoming_all,
-                &start,
-                &end,
-            )
+            build_manager_monthly_scope(snapshot, &active, &u.team_ids, &upcoming_all, &start, &end)
         };
 
         let Some(ScopedReportData {
@@ -714,9 +709,21 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+const FOOTER: &str = "This is an automated email from CertTracker. Do not reply.";
+
+/// Hidden inbox preview line, as `@react-email` `<Preview>` renders it.
+fn preheader(preview: &str) -> String {
+    format!(
+        "<div style=\"display:none;overflow:hidden;line-height:1px;opacity:0;max-height:0;max-width:0\">{}</div>",
+        html_escape(preview)
+    )
+}
+
 fn append_app_link(text: &mut String, html: &mut String, app_url: Option<&str>) {
+    text.push_str(&format!("\n{FOOTER}\n"));
+    html.push_str(&format!("<hr><p>{FOOTER}</p>"));
     if let Some(url) = app_url {
-        text.push_str(&format!("\nOpen CertTracker: {url}\n"));
+        text.push_str(&format!("Open CertTracker: {url}\n"));
         html.push_str(&format!(
             "<p><a href=\"{0}\">Open CertTracker</a></p>",
             html_escape(url)
@@ -725,23 +732,107 @@ fn append_app_link(text: &mut String, html: &mut String, app_url: Option<&str>) 
     html.push_str("</body></html>");
 }
 
-fn append_expiry_lines(
+/// `Intl.NumberFormat("en-US")` for whole numbers: `1,234`.
+fn format_number(value: i64) -> String {
+    let digits = value.unsigned_abs().to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3 + 1);
+    if value < 0 {
+        out.push('-');
+    }
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn pluralize(count: i64, singular: &str) -> String {
+    format!(
+        "{} {singular}{}",
+        format_number(count),
+        if count == 1 { "" } else { "s" }
+    )
+}
+
+fn app_path(app_url: Option<&str>, path: &str) -> Option<String> {
+    app_url.map(|u| format!("{}{path}", u.trim_end_matches('/')))
+}
+
+fn hello_line(name: Option<&str>) -> String {
+    match name.filter(|n| !n.is_empty()) {
+        Some(n) => format!("Hello {n},"),
+        None => "Hello,".to_string(),
+    }
+}
+
+fn bucket_text(item: &ExpiryItem) -> String {
+    let days = i64::from(item.days_to_expiry);
+    if item.bucket == ExpiryBucket::Expired {
+        format!("Expired {} ago", pluralize(-days, "day"))
+    } else {
+        format!("{} left", pluralize(days, "day"))
+    }
+}
+
+fn display_date(iso: &str) -> String {
+    format_date_vn(iso).unwrap_or_else(|_| iso.to_string())
+}
+
+/// Items are capped at MAX_LINES; the rest collapse into "and N more certificates" (+ a link when known).
+fn append_expiry_table(
     text: &mut String,
     html: &mut String,
     items: &[ExpiryItem],
-    format_item: impl Fn(&ExpiryItem) -> String,
+    with_member: bool,
+    more_href: Option<&str>,
 ) {
+    html.push_str("<table><thead><tr>");
+    if with_member {
+        html.push_str("<th>Member</th>");
+    }
+    html.push_str("<th>Certificate</th><th>Expiry</th><th>Time left</th></tr></thead><tbody>");
     for item in items.iter().take(MAX_LINES) {
-        let line = format_item(item);
-        text.push_str(&format!("- {line}\n"));
-        html.push_str(&format!("<li>{}</li>", html_escape(&line)));
+        let member = format!("{} ({})", item.member_name, item.member_code);
+        let when = format!(
+            "expires {}, {}",
+            display_date(&item.expiry_date),
+            bucket_text(item)
+        );
+        if with_member {
+            text.push_str(&format!(
+                "- {member} — {} ({when})\n",
+                item.certificate_name
+            ));
+            html.push_str(&format!("<tr><td>{}</td>", html_escape(&member)));
+        } else {
+            text.push_str(&format!("- {} ({when})\n", item.certificate_name));
+            html.push_str("<tr>");
+        }
+        html.push_str(&format!(
+            "<td>{}</td><td>{}</td><td>{}</td></tr>",
+            html_escape(&item.certificate_name),
+            display_date(&item.expiry_date),
+            html_escape(&bucket_text(item))
+        ));
     }
     if items.len() > MAX_LINES {
-        let extra = items.len() - MAX_LINES;
-        text.push_str(&format!("...and {extra} more certificates\n"));
-        html.push_str(&format!("<li>...and {extra} more certificates</li>"));
+        let more = pluralize((items.len() - MAX_LINES) as i64, "more certificate");
+        let cols = if with_member { 4 } else { 3 };
+        text.push_str(&format!("and {more}"));
+        html.push_str(&format!("<tr><td colspan=\"{cols}\">and {more}"));
+        if let Some(href) = more_href {
+            text.push_str(&format!(" — View all: {href}"));
+            html.push_str(&format!(
+                " — <a href=\"{}\">View all</a>",
+                html_escape(href)
+            ));
+        }
+        text.push('\n');
+        html.push_str("</td></tr>");
     }
-    html.push_str("</ul>");
+    html.push_str("</tbody></table>");
 }
 
 pub fn render_expiry_email(
@@ -749,46 +840,54 @@ pub fn render_expiry_email(
     period: &str,
     app_url: Option<&str>,
 ) -> RenderedEmail {
-    let total = alert.own.len()
-        + alert
-            .teams
-            .iter()
-            .map(|t| t.items.len())
-            .sum::<usize>();
-    let noun = if total == 1 {
-        "certificate needs"
+    let total = alert.own.len() + alert.teams.iter().map(|t| t.items.len()).sum::<usize>();
+    let verb = if total == 1 {
+        "expires soon or has expired"
     } else {
-        "certificates need"
+        "expire soon or have expired"
     };
     let period_display = week_label(period).unwrap_or_else(|| period.to_string());
-    let subject = format!("[CertTracker] {total} {noun} attention ({period_display})");
+    let headline = format!(
+        "{} {verb} ({period_display})",
+        pluralize(total as i64, "certificate")
+    );
+    let subject = format!("[CertTracker] {headline}");
 
-    let mut text = format!("CertTracker Expiry Alert — {period_display}\n\n");
+    let intro = format!(
+        "These certificates expire within the next 60 days or expired within the last 30 days ({period_display})."
+    );
+    let hello = hello_line(alert.name.as_deref());
+    let mut text = format!("CertTracker\n\n{hello}\n{intro}\n");
     let mut html = format!(
-        "<!doctype html><html><body><h2>CertTracker Expiry Alert — {}</h2>",
-        html_escape(&period_display)
+        "<!doctype html><html lang=\"en\"><head><title>{}</title></head><body>{}<h1>CertTracker</h1><p>{}</p><p>{}</p>",
+        html_escape(&headline),
+        preheader(&headline),
+        html_escape(&hello),
+        html_escape(&intro)
     );
 
     if !alert.own.is_empty() {
-        text.push_str("Your certificates:\n");
-        html.push_str("<h3>Your certificates</h3><ul>");
-        append_expiry_lines(&mut text, &mut html, &alert.own, |item| {
-            format!(
-                "{} (expires {}, {} days)",
-                item.certificate_name, item.expiry_date, item.days_to_expiry
-            )
-        });
+        text.push_str("\nYour certificates\n");
+        html.push_str("<h2>Your certificates</h2>");
+        append_expiry_table(
+            &mut text,
+            &mut html,
+            &alert.own,
+            false,
+            app_path(app_url, "/me").as_deref(),
+        );
     }
 
     for team in &alert.teams {
-        text.push_str(&format!("\nTeam {}:\n", team.team_name));
-        html.push_str(&format!("<h3>Team {}</h3><ul>", html_escape(&team.team_name)));
-        append_expiry_lines(&mut text, &mut html, &team.items, |item| {
-            format!(
-                "{} — {} (expires {}, {} days)",
-                item.member_name, item.certificate_name, item.expiry_date, item.days_to_expiry
-            )
-        });
+        text.push_str(&format!("\nTeam {}\n", team.team_name));
+        html.push_str(&format!("<h2>Team {}</h2>", html_escape(&team.team_name)));
+        append_expiry_table(
+            &mut text,
+            &mut html,
+            &team.items,
+            true,
+            app_path(app_url, "/records").as_deref(),
+        );
     }
 
     append_app_link(&mut text, &mut html, app_url);
@@ -807,49 +906,81 @@ pub fn render_monthly_email(
 ) -> RenderedEmail {
     let label = month_label(&report.month).unwrap_or_else(|| report.month.clone());
     let subject = format!("[CertTracker] Monthly report for {label}");
+    let title = format!("Monthly report for {label}");
+    let hello = hello_line(report.name.as_deref());
+    let scope = match report.scope {
+        ReportScope::Teams => "Figures for the teams you manage.",
+        ReportScope::Org => "Figures for the whole organisation.",
+    };
+    let as_of = format!("Figures as of {}", display_date(today));
 
     let k = report.overall;
-    let mut text = format!(
-        "CertTracker Monthly Report — {label} (as of {today})\n\n\
-         Members: {}\nRecords: {} (Completed: {}, In progress: {}, Not started: {})\n\
-         Valid: {}, Expiring: {}, Expired: {}\n\
-         Issued in month: {}, Expired in month: {}\n",
-        k.members,
-        k.records,
-        k.done,
-        k.in_progress,
-        k.not_started,
-        k.valid,
-        k.expiring,
-        k.expired,
-        k.issued_in_month,
-        k.expired_in_month
-    );
+    // Labels match the Dashboard KPI tiles, as in the TS template.
+    let kpis = [
+        ("Active members", k.members),
+        ("Certificates", k.records),
+        ("Completed", k.done),
+        ("In progress", k.in_progress),
+        ("Valid", k.valid),
+        ("Expiring within 60 days", k.expiring),
+        ("Expired", k.expired),
+        ("Issued this month", k.issued_in_month),
+        ("Expired this month", k.expired_in_month),
+    ];
+    let mut text = format!("CertTracker\n\n{hello}\n{title}\n{scope}\n{as_of}\n\n");
     let mut html = format!(
-        "<!doctype html><html><body><h2>CertTracker Monthly Report — {}</h2>\
-         <p>As of {}</p>\
-         <p>Members: {} | Records: {} | Valid: {} | Expiring: {} | Expired: {}</p>",
-        html_escape(&label),
-        html_escape(today),
-        k.members,
-        k.records,
-        k.valid,
-        k.expiring,
-        k.expired
+        "<!doctype html><html lang=\"en\"><head><title>{0}</title></head><body>{4}<h1>CertTracker</h1><p>{1}</p><h2>{0}</h2><p>{2}</p><p>{3}</p><table><tbody>",
+        html_escape(&title),
+        html_escape(&hello),
+        html_escape(scope),
+        html_escape(&as_of),
+        preheader(&title)
     );
+    for (name, value) in kpis {
+        let value = format_number(value as i64);
+        text.push_str(&format!("{name}: {value}\n"));
+        html.push_str(&format!("<tr><td>{name}</td><td>{value}</td></tr>"));
+    }
+    html.push_str("</tbody></table>");
 
     if !report.teams.is_empty() {
-        text.push_str("\nTeams:\n");
-        html.push_str("<h3>Teams</h3><ul>");
+        text.push_str("\nBy team\n");
+        html.push_str(
+            "<h2>By team</h2><table><thead><tr><th>Team</th><th>Members</th><th>Completed</th><th>Valid</th><th>Expiring</th><th>Expired</th></tr></thead><tbody>",
+        );
         for t in &report.teams {
-            let line = format!(
-                "{}: {} members, {} valid, {} expiring, {} expired",
-                t.team_name, t.kpi.members, t.kpi.valid, t.kpi.expiring, t.kpi.expired
-            );
-            text.push_str(&format!("- {line}\n"));
-            html.push_str(&format!("<li>{}</li>", html_escape(&line)));
+            text.push_str(&format!(
+                "- {}: {} members, {} completed, {} valid, {} expiring, {} expired\n",
+                t.team_name,
+                format_number(t.kpi.members as i64),
+                format_number(t.kpi.done as i64),
+                format_number(t.kpi.valid as i64),
+                format_number(t.kpi.expiring as i64),
+                format_number(t.kpi.expired as i64)
+            ));
+            html.push_str(&format!(
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                html_escape(&t.team_name),
+                format_number(t.kpi.members as i64),
+                format_number(t.kpi.done as i64),
+                format_number(t.kpi.valid as i64),
+                format_number(t.kpi.expiring as i64),
+                format_number(t.kpi.expired as i64)
+            ));
         }
-        html.push_str("</ul>");
+        html.push_str("</tbody></table>");
+    }
+
+    if !report.upcoming.is_empty() {
+        text.push_str("\nExpiring in the next 60 days\n");
+        html.push_str("<h2>Expiring in the next 60 days</h2>");
+        append_expiry_table(
+            &mut text,
+            &mut html,
+            &report.upcoming,
+            true,
+            app_path(app_url, "/records").as_deref(),
+        );
     }
 
     append_app_link(&mut text, &mut html, app_url);
@@ -1035,6 +1166,20 @@ where
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn format_number_matches_en_us_grouping() {
+        for (n, want) in [
+            (0, "0"),
+            (999, "999"),
+            (1000, "1,000"),
+            (1234567, "1,234,567"),
+            (-1234, "-1,234"),
+        ] {
+            assert_eq!(super::format_number(n), want);
+        }
+        assert_eq!(super::pluralize(1200, "day"), "1,200 days");
+    }
+
     use super::*;
 
     fn sample_snapshot() -> Snapshot {
@@ -1184,15 +1329,90 @@ mod tests {
         assert_eq!(undeliverable, vec!["not-an-email".to_string()]);
         assert_eq!(reports.len(), 2);
 
-        let admin = reports.iter().find(|r| r.email == "admin@example.com").unwrap();
+        let admin = reports
+            .iter()
+            .find(|r| r.email == "admin@example.com")
+            .unwrap();
         assert_eq!(admin.scope, ReportScope::Org);
         assert_eq!(admin.overall.members, 2); // Alice + Charlie (Bob is inactive)
         assert_eq!(admin.teams.len(), 2); // Platform + No team
         assert_eq!(admin.teams[1].team_name, NO_TEAM_LABEL);
 
-        let mgr = reports.iter().find(|r| r.email == "mgr@example.com").unwrap();
+        let mgr = reports
+            .iter()
+            .find(|r| r.email == "mgr@example.com")
+            .unwrap();
         assert_eq!(mgr.scope, ReportScope::Teams);
         assert_eq!(mgr.overall.members, 1);
         assert_eq!(mgr.teams.len(), 1);
+    }
+
+    fn item(days: i32, bucket: ExpiryBucket) -> ExpiryItem {
+        ExpiryItem {
+            record_id: "r1".into(),
+            member_id: "m1".into(),
+            member_name: "A <b>".into(),
+            member_code: "E1".into(),
+            certificate_name: "AWS SAA".into(),
+            expiry_date: "2026-05-01".into(),
+            days_to_expiry: days,
+            bucket,
+        }
+    }
+
+    #[test]
+    fn expiry_email_matches_ts_wording_dates_and_escaping() {
+        let alert = ExpiryAlert {
+            email: "a@x.test".into(),
+            name: Some("An <x>".into()),
+            own: vec![item(-3, ExpiryBucket::Expired)],
+            teams: vec![TeamSection {
+                team_id: "t".into(),
+                team_name: "Cloud".into(),
+                items: (0..26).map(|_| item(5, ExpiryBucket::Soon)).collect(),
+            }],
+        };
+        let e = render_expiry_email(&alert, "2026-W18", Some("https://app.test/"));
+        assert_eq!(
+            e.subject,
+            "[CertTracker] 27 certificates expire soon or have expired (Week 18, 2026)"
+        );
+        assert!(e.html.contains("Hello An &lt;x&gt;,"));
+        assert!(e.html.contains("01/05/2026"));
+        assert!(e.html.contains("Expired 3 days ago"));
+        assert!(e.html.contains("A &lt;b&gt; (E1)"));
+        assert!(e.html.contains("5 days left"));
+        assert!(e.html.contains("and 1 more certificate"));
+        assert!(e.html.contains("https://app.test/records"));
+        assert!(e.text.contains("Expired 3 days ago"));
+        assert!(!e.text.contains("-3 days"));
+    }
+
+    #[test]
+    fn monthly_email_has_kpis_and_upcoming_in_html_and_text() {
+        let report = MonthlyReport {
+            email: "a@x.test".into(),
+            name: None,
+            scope: ReportScope::Org,
+            month: "2026-04".into(),
+            overall: Kpi {
+                done: 7,
+                in_progress: 2,
+                issued_in_month: 4,
+                expired_in_month: 1,
+                ..Kpi::default()
+            },
+            teams: vec![],
+            upcoming: vec![item(10, ExpiryBucket::Soon)],
+        };
+        let e = render_monthly_email(&report, None, "2026-04-15");
+        for body in [&e.html, &e.text] {
+            assert!(body.contains("Expiring in the next 60 days"));
+            assert!(body.contains("Completed"));
+            assert!(body.contains("In progress"));
+            assert!(body.contains("Issued this month"));
+            assert!(body.contains("Expired this month"));
+            assert!(body.contains("15/04/2026"));
+        }
     }
 }

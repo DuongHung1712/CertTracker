@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::clients::supabase::{AiClaimRefusal, AiClaimResult, AiUsageFinish};
 use crate::domain::ai::{
     apply_suggestion, estimate_cost_micro_usd, sniff_evidence_type, AiErrorCode, CatalogueEntry,
-    CertificateSuggestion, ExtractRequest, ExtractResponse, Rates, TokenUsage,
+    CertificateSuggestion, EvidenceMime, ExtractRequest, ExtractResponse, Rates, TokenUsage,
     EVIDENCE_EMPTY_MESSAGE, EVIDENCE_TOO_LARGE_MESSAGE, EVIDENCE_WRONG_TYPE_MESSAGE, MAX_CATALOGUE,
     MAX_EVIDENCE_BYTES,
 };
@@ -18,6 +18,7 @@ use crate::routes::{read_multipart_file, with_private_no_store};
 use crate::state::AppState;
 
 const FEATURE: &str = "certificate-reader";
+const PDF_UNREADABLE_MSG: &str = "That PDF could not be read.";
 const UNAVAILABLE_MSG: &str = "AI reading is not available right now. Fill in the form by hand.";
 
 #[derive(Serialize)]
@@ -31,14 +32,21 @@ pub async fn ai_read(
     headers: HeaderMap,
     mut multipart: Multipart,
 ) -> Result<Response, AppError> {
-    let bytes = read_multipart_file(
+    let uploaded = read_multipart_file(
         &headers,
         &mut multipart,
         MAX_EVIDENCE_BYTES,
         EVIDENCE_TOO_LARGE_MESSAGE,
     )
-    .await?
-    .bytes;
+    .await?;
+    // A `file` field without a filename is a text field, not a File (TS `instanceof File`).
+    if uploaded.file_name.is_none() {
+        return Err(AppError::bad_request(
+            "missing_file",
+            "Choose a file first.",
+        ));
+    }
+    let bytes = uploaded.bytes;
 
     // File checks come first: refused files never hit gateway or consume a daily AI call.
     if bytes.is_empty() {
@@ -65,7 +73,13 @@ pub async fn ai_read(
             AppError::service_unavailable("ai_unavailable", UNAVAILABLE_MSG)
         })?;
 
-    let member_code = resolve_limit_key(&state, &user.access_token, &user.id, user.member_id.as_deref()).await;
+    let member_code = resolve_limit_key(
+        &state,
+        &user.access_token,
+        &user.id,
+        user.member_id.as_deref(),
+    )
+    .await;
 
     let usage_id = match state.supabase.claim_ai_call(FEATURE, &member_code).await? {
         AiClaimResult::Claimed { usage_id } => usage_id,
@@ -87,27 +101,33 @@ pub async fn ai_read(
         }
     };
 
+    // Same order as TS: claim first, then render; an unreadable file is charged and finished as "unreadable".
+    let pages = match state.page_renderer.render_pages(&bytes, mime).await {
+        Ok(pages) => pages,
+        Err(code) => {
+            finish_ai_failure(&state, &usage_id, code.finish_outcome()).await;
+            let message = if mime == EvidenceMime::Pdf {
+                PDF_UNREADABLE_MSG
+            } else {
+                code.user_message()
+            };
+            return Err(AppError::unprocessable_entity("unreadable", message));
+        }
+    };
+
     let rates = Rates {
         input_per_million_usd: state.config.ai_price_input_per_m,
         output_per_million_usd: state.config.ai_price_output_per_m,
     };
 
-    let pages = match state.page_renderer.render_pages(&bytes, mime).await {
-        Ok(p) => p,
-        Err(code) => {
-            finish_ai_failure(&state, &usage_id, code.finish_outcome()).await;
-            return Err(AppError::unprocessable_entity(
-                "unreadable",
-                code.user_message(),
-            ));
-        }
-    };
-
     let certs = match state.supabase.list_certificates(&user.access_token).await {
         Ok(c) => c,
-        Err(err) => {
+        Err(_) => {
             finish_ai_failure(&state, &usage_id, "provider_error").await;
-            return Err(err);
+            return Err(AppError::unprocessable_entity(
+                "ai_read_failed",
+                AiErrorCode::ProviderError.user_message(),
+            ));
         }
     };
 
