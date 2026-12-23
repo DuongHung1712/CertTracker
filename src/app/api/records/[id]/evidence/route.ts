@@ -3,10 +3,14 @@ import { idSchema } from "@/features/records/schema";
 import { isOwnEvidencePath } from "@/lib/storage/evidence";
 import { createSupabaseStorage } from "@/lib/storage/supabase-storage";
 import { createClient } from "@/lib/supabase/server";
+import { forwardToBackend } from "@/lib/backend/forward";
 
 const notFound = () => new NextResponse("Evidence not found.", { status: 404 });
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const forwarded = await forwardToBackend(request);
+  if (forwarded) return forwarded;
+
   const parsed = idSchema.safeParse(await params);
   if (!parsed.success) return notFound();
   const supabase = await createClient();

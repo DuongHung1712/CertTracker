@@ -8,6 +8,7 @@ import { capMessages, capRaw, sanitizeJson, truncateText } from "@/features/impo
 import { isExcelFile, readImportTable } from "@/features/import/workbook";
 import { todayVn } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
+import { forwardToBackend } from "@/lib/backend/forward";
 
 // Runs on the Node.js runtime (the default): the workbook reader needs node:zlib.
 export const maxDuration = 60;
@@ -35,6 +36,9 @@ const cleanup = (batchId: string) =>
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 export async function POST(request: Request) {
+  const forwarded = await forwardToBackend(request);
+  if (forwarded) return forwarded;
+
   const user = await getCurrentUser();
   if (!user) return fail("Your session has expired. Sign in again and retry.", 401);
   // Early exit only — RLS on import_batches is the real guard.
