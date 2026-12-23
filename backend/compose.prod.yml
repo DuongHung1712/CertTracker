@@ -1,0 +1,59 @@
+# Production stack for one VPS: Postgres, one-shot migrate, API. From the repo root:
+#   docker compose --env-file backend/.env.db -f backend/compose.prod.yml up -d --build
+# backend/.env.db holds the database passwords (compose interpolation only, never passed to the API);
+# backend/.env.production holds the API settings. Templates: backend/deploy/*.example.
+name: certtracker-api
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in backend/.env.db}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Runs on every `up`: creates the database if missing, bootstraps roles, applies new migrations. Never seeds or drops.
+  migrate:
+    build:
+      context: .
+      target: migrate
+      additional_contexts:
+        migrations: ../supabase/migrations
+    image: certtracker-migrate:${IMAGE_TAG:-latest}
+    environment:
+      PGHOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in backend/.env.db}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?set in backend/.env.db}
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?set in backend/.env.db}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: api
+    image: certtracker-api:${IMAGE_TAG:-latest}
+    env_file:
+      - path: .env.production
+        required: true
+    environment:
+      DATABASE_URL: postgres://certtracker_api:${DB_API_PASSWORD:?set in backend/.env.db}@db:5432/certtracker
+    # Loopback by default: the API is meant to sit behind the Next BFF (decision #83 spec, revoked-session gap).
+    # Set API_BIND to a private interface or put a reverse proxy in front; do not open it to the internet.
+    ports:
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-3001}:3001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:

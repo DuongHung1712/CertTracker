@@ -24,13 +24,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }));
 
     let config = Config::from_env()?;
-    let port = config.be_port;
+    let addr = SocketAddr::new(config.be_host, config.be_port);
     let state = AppState::live(config)
         .await
         .map_err(|e| format!("startup failed: {}", e.code()))?;
     let router = build_router(state);
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let listener = TcpListener::bind(addr).await?;
     tracing::info!(%addr, "certtracker-backend listening");
 
@@ -45,6 +44,22 @@ async fn shutdown_signal() {
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
     };
-    ctrl_c.await;
+    // `docker stop` sends SIGTERM; without this the container waits out the stop timeout and is killed.
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            // Never shut down just because the handler could not be installed.
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
     tracing::info!("shutdown signal received");
 }

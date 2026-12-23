@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fmt;
+use std::net::IpAddr;
 use std::path::Path;
 
 use thiserror::Error;
@@ -34,6 +35,8 @@ pub struct JwtConfig {
 #[derive(Clone)]
 pub struct Config {
     pub be_port: u16,
+    /// Listen address: `127.0.0.1` by default, `0.0.0.0` inside a container.
+    pub be_host: IpAddr,
     /// Supabase Storage only (evidence signing); `None` disables signed URLs.
     pub supabase_url: Option<String>,
     pub supabase_anon_key: Option<String>,
@@ -63,6 +66,7 @@ impl fmt::Debug for Config {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Config")
             .field("be_port", &self.be_port)
+            .field("be_host", &self.be_host)
             .field("supabase_url", &self.supabase_url)
             .field(
                 "supabase_anon_key",
@@ -126,6 +130,13 @@ impl Config {
                 reason: format!("expected a valid u16 port, got '{raw}'"),
             })?,
             None => DEFAULT_BE_PORT,
+        };
+        let be_host = match non_empty("BE_HOST") {
+            Some(raw) => raw.parse::<IpAddr>().map_err(|_| ConfigError::Invalid {
+                name: "BE_HOST",
+                reason: format!("expected an IP address such as 0.0.0.0, got '{raw}'"),
+            })?,
+            None => IpAddr::from([127, 0, 0, 1]),
         };
 
         let supabase_url = match non_empty("NEXT_PUBLIC_SUPABASE_URL") {
@@ -259,6 +270,7 @@ impl Config {
 
         Ok(Self {
             be_port,
+            be_host,
             supabase_url,
             supabase_anon_key,
             database,
@@ -501,6 +513,22 @@ mod tests {
         assert_eq!(Config::from_map(&env).unwrap().be_port, 3002);
 
         env.insert("BE_PORT".to_string(), "not-a-port".to_string());
+        assert!(Config::from_map(&env).is_err());
+    }
+
+    #[test]
+    fn parses_bind_host_defaulting_to_loopback() {
+        let mut env = base_env();
+        assert_eq!(
+            Config::from_map(&env).unwrap().be_host.to_string(),
+            "127.0.0.1"
+        );
+        env.insert("BE_HOST".to_string(), "0.0.0.0".to_string());
+        assert_eq!(
+            Config::from_map(&env).unwrap().be_host.to_string(),
+            "0.0.0.0"
+        );
+        env.insert("BE_HOST".to_string(), "localhost".to_string());
         assert!(Config::from_map(&env).is_err());
     }
 

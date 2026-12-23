@@ -22,7 +22,8 @@ The service loads `.env.local`, `.env`, `../.env.local`, and `../.env` on startu
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `BE_PORT` | No | `3001` | Local port to bind on `127.0.0.1` |
+| `BE_PORT` | No | `3001` | Port to listen on |
+| `BE_HOST` | No | `127.0.0.1` | IP address to listen on; the Docker image sets `0.0.0.0` |
 | `DATABASE_URL` | **Yes** | — | PostgreSQL URL of the API login role (`certtracker_api`: `NOBYPASSRLS`, `NOINHERIT`); the service refuses to start without it, or with a superuser/BYPASSRLS role |
 | `DB_POOL_SIZE` | No | `10` | Connection pool size (> 0) |
 | `DB_STATEMENT_TIMEOUT_MS` | No | `10000` | Per-transaction `statement_timeout` (> 0) |
@@ -71,6 +72,23 @@ cargo run --manifest-path backend/Cargo.toml
 ```bash
 BE_PORT=3001 cargo run --manifest-path backend/Cargo.toml
 ```
+
+## Running on a VPS with Docker
+
+`backend/compose.prod.yml` runs three services: `db` (Postgres 17, named volume `pgdata`), `migrate` (one-shot: creates the database if missing, bootstraps roles, applies new migrations; never drops or seeds) and `api`. From the repo root:
+
+```bash
+cp backend/deploy/env.db.example backend/.env.db                  # fill with: openssl rand -hex 24
+cp backend/deploy/env.production.example backend/.env.production  # API settings
+docker compose --env-file backend/.env.db -f backend/compose.prod.yml up -d --build
+curl http://127.0.0.1:3001/api/health
+```
+
+- Both `.env` files are git-ignored. The database passwords stay in `.env.db` and reach the API only as `DATABASE_URL` (the `certtracker_api` role).
+- The API port is published on `127.0.0.1` by default (`API_BIND`, `API_PORT`). Keep it private: the API must sit behind the Next BFF, because local JWT checks do not see revoked sessions (spec, decision #83). Use a private interface or a reverse proxy with TLS, never the open internet.
+- **Calling it from the FE (BFF):** set `BACKEND_URL` in the FE's env (e.g. `http://<vps-private-ip>:3001`, with `API_BIND` set to that private address). The Next routes for export, import, evidence and cron then forward to Rust after their own authoritative `getUser()`, sending the user's access token as `Authorization: Bearer`. The browser never calls Rust. `/api/records/ai-read` stays on Next. Rust reads its own Postgres, so set it only once the data has moved there.
+- Never run `backend/db/reset.sh` on a server: it drops the database. `migrate` runs on every `up`.
+- `/api/records/ai-read` cannot read PDFs yet; keep that route on the Next app.
 
 ## Verification Checks
 
