@@ -1,6 +1,7 @@
 # Production stack for one VPS: Postgres, one-shot migrate, API. From the repo root:
 #   docker compose --env-file backend/.env.db -f backend/compose.prod.yml up -d --build
-# backend/.env.db holds the database passwords (compose interpolation only, never passed to the API);
+# To run prebuilt images instead, set API_IMAGE and MIGRATE_IMAGE, then `pull` and `up -d --no-build`.
+# backend/.env.db holds the database passwords and compose settings (interpolation only, never passed whole to the API);
 # backend/.env.production holds the API settings. Templates: backend/deploy/*.example.
 name: certtracker-api
 
@@ -25,7 +26,7 @@ services:
       target: migrate
       additional_contexts:
         migrations: ../supabase/migrations
-    image: certtracker-migrate:${IMAGE_TAG:-latest}
+    image: ${MIGRATE_IMAGE:-certtracker-migrate:latest}
     environment:
       PGHOST: db
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in backend/.env.db}
@@ -40,7 +41,7 @@ services:
     build:
       context: .
       target: api
-    image: certtracker-api:${IMAGE_TAG:-latest}
+    image: ${API_IMAGE:-certtracker-api:latest}
     env_file:
       - path: .env.production
         required: true

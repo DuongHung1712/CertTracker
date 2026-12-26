@@ -84,6 +84,7 @@ docker compose --env-file backend/.env.db -f backend/compose.prod.yml up -d --bu
 curl http://127.0.0.1:3001/api/health
 ```
 
+- **Prebuilt images (small VPS):** building Rust needs several GB of RAM. Build elsewhere, push to a **private** registry repository, set `API_IMAGE` and `MIGRATE_IMAGE` in `.env.db`, then run the same `docker compose` command with `pull` and then `up -d --no-build`. The VPS then needs only `compose.prod.yml` and the two `.env` files.
 - Both `.env` files are git-ignored. The database passwords stay in `.env.db` and reach the API only as `DATABASE_URL` (the `certtracker_api` role).
 - The API port is published on `127.0.0.1` by default (`API_BIND`, `API_PORT`). Keep it private: the API must sit behind the Next BFF, because local JWT checks do not see revoked sessions (spec, decision #83). Use a private interface or a reverse proxy with TLS, never the open internet.
 - **Calling it from the FE (BFF):** set `BACKEND_URL` in the FE's env (e.g. `http://<vps-private-ip>:3001`, with `API_BIND` set to that private address). The Next routes for export, import, evidence and cron then forward to Rust after their own authoritative `getUser()`, sending the user's access token as `Authorization: Bearer`. The browser never calls Rust. `/api/records/ai-read` stays on Next. Rust reads its own Postgres, so set it only once the data has moved there.
