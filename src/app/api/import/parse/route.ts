@@ -8,6 +8,7 @@ import { capMessages, capRaw, sanitizeJson, truncateText } from "@/features/impo
 import { isExcelFile, readImportTable } from "@/features/import/workbook";
 import { todayVn } from "@/lib/dates";
 import { createClient } from "@/lib/supabase/server";
+import { forwardToBackend } from "@/lib/backend/forward";
 
 // Runs on the Node.js runtime (the default): the workbook reader needs node:zlib.
 export const maxDuration = 60;
@@ -35,14 +36,17 @@ const cleanup = (batchId: string) =>
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 export async function POST(request: Request) {
+  // Refuse an oversized body before buffering or forwarding it (multipart framing adds a little to the file size).
+  const declared = Number(request.headers.get("content-length"));
+  if (declared > MAX_IMPORT_BYTES + MULTIPART_OVERHEAD) return fail(TOO_LARGE, 413);
+
+  const forwarded = await forwardToBackend(request);
+  if (forwarded) return forwarded;
+
   const user = await getCurrentUser();
   if (!user) return fail("Your session has expired. Sign in again and retry.", 401);
   // Early exit only — RLS on import_batches is the real guard.
   if (user.role !== "admin") return fail("Only admins can import data.", 403);
-
-  // Refuse an oversized body before buffering it (multipart framing adds a little to the file size).
-  const declared = Number(request.headers.get("content-length"));
-  if (declared > MAX_IMPORT_BYTES + MULTIPART_OVERHEAD) return fail(TOO_LARGE, 413);
 
   let form: FormData;
   try {

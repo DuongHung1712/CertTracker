@@ -76,3 +76,46 @@ jobs:
             playwright-report/
             test-results/
           if-no-files-found: ignore
+
+  db-selfhost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: sqlx-cache
+        with:
+          path: |
+            ~/.cargo/bin/sqlx
+            ~/.cargo/bin/cargo-sqlx
+          key: sqlx-cli-0.8-${{ runner.os }}
+      - name: Install sqlx-cli
+        run: |
+          if ! command -v sqlx >/dev/null; then
+            cargo install sqlx-cli --version '^0.8' --no-default-features --features postgres,rustls
+          fi
+      - run: docker compose -f backend/db/compose.yml up -d --build --wait
+      - run: backend/db/reset.sh
+      - run: backend/db/test.sh
+      - uses: actions/cache@v4
+        with:
+          path: backend/target
+          key: backend-target-${{ runner.os }}-${{ hashFiles('backend/Cargo.lock') }}
+          restore-keys: backend-target-${{ runner.os }}-
+      - name: Backend format check
+        working-directory: backend
+        run: cargo fmt --check
+      - name: Backend clippy
+        working-directory: backend
+        run: cargo clippy --all-targets --features db-tests -- -D warnings
+      - name: Backend unit tests
+        working-directory: backend
+        run: cargo test
+      - name: Backend tests against the self-hosted database
+        working-directory: backend
+        env:
+          TEST_DATABASE_URL: postgres://certtracker_api:certtracker_api@127.0.0.1:54329/certtracker
+          TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:54329/certtracker
+        run: cargo test --features db-tests --test db
+      - if: failure()
+        run: docker compose -f backend/db/compose.yml logs db

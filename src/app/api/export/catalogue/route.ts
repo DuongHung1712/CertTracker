@@ -3,6 +3,7 @@ import { listCertificates } from "@/features/certificates/queries";
 import { catalogueToCsv, catalogueToXlsx } from "@/features/export/catalogue-export";
 import { listCourses } from "@/features/courses/queries";
 import { todayVn } from "@/lib/dates";
+import { forwardToBackend } from "@/lib/backend/forward";
 
 // Node.js runtime (default): the xlsx writer is not edge-safe.
 export const maxDuration = 60;
@@ -10,6 +11,9 @@ export const maxDuration = 60;
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 export async function GET(request: Request) {
+  const forwarded = await forwardToBackend(request);
+  if (forwarded) return forwarded;
+
   const format = new URL(request.url).searchParams.get("format");
   if (format !== "csv" && format !== "xlsx") return new Response("Invalid format.", { status: 400 });
   const user = await getCurrentUser();

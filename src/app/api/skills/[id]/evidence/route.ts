@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseStorage } from "@/lib/storage/supabase-storage";
 import { createClient } from "@/lib/supabase/server";
+import { forwardToBackend } from "@/lib/backend/forward";
 
 const idSchema = z.object({ id: z.guid() });
 const SIGNED_URL_TTL_SECONDS = 60;
 const notFound = () => new NextResponse("Evidence not found.", { status: 404 });
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const forwarded = await forwardToBackend(request);
+  if (forwarded) return forwarded;
+
   const parsed = idSchema.safeParse(await params);
   if (!parsed.success) return notFound();
 

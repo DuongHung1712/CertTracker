@@ -4,6 +4,7 @@ import { learningExportRows, recordsToCsv, recordsToXlsx, withCareerColumns, typ
 import { listLearningItems } from "@/features/learning/queries";
 import { listRecords } from "@/features/records/queries";
 import { todayVn } from "@/lib/dates";
+import { forwardToBackend } from "@/lib/backend/forward";
 
 // Node.js runtime (default): the xlsx writer is not edge-safe.
 export const maxDuration = 60;
@@ -11,6 +12,9 @@ export const maxDuration = 60;
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 export async function GET(request: Request) {
+  const forwarded = await forwardToBackend(request);
+  if (forwarded) return forwarded;
+
   // Validate the cheap input first: no auth or DB work for a malformed request.
   const format = new URL(request.url).searchParams.get("format");
   if (format !== "csv" && format !== "xlsx") return new Response("Invalid format.", { status: 400 });
